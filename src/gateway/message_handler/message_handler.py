@@ -1,19 +1,12 @@
 from common import message_protocol
 import uuid
-import json
+from enum import IntEnum 
 import logging
+import json
 
-# [
-#   {
-#     "abstract": null,
-#     "date_modified": null,
-#     "image": "https://img.com/1.jpg",
-#     "in_language": "es",
-#     "name": "Artículo 1",
-#     "sections": null,
-#     "url": "https://ejemplo.com/1"
-#   }
-# ]
+class TypeQuery(IntEnum):
+    QUERY_1_2 = 1
+    QUERY_3_4_5 = 2
 
 FIELDS_QUERY_1_2 = {
     "date_modified",
@@ -44,16 +37,22 @@ class MessageHandler:
             for item in data
         ]
     
-    def serialize_query_1_2(self, message):
-        self.total_count_messages += 1
+    def _serialize_query_1_2(self, message):
         message_filtered = self._filter_fields(message, FIELDS_QUERY_1_2)
         return message_protocol.internal.serialize_batch([self.client_id, message_filtered])
 
-    def serialize_query_3_4_5(self, message):
-        self.total_count_messages += 1
+    def _serialize_query_3_4_5(self, message):
         message_filtered = self._filter_fields(message, FIELDS_QUERY_3_4_5)
-        logging.error(f"Serializing message for queries 3, 4, 5: {json.dumps(message_filtered, indent=4, ensure_ascii=False)}")
         return message_protocol.internal.serialize_batch([self.client_id, message_filtered])
+
+    def serialize_queries(self, message, type_query: TypeQuery):
+        self.total_count_messages += 1
+        if type_query == TypeQuery.QUERY_1_2:
+            return self._serialize_query_1_2(message)
+        elif type_query == TypeQuery.QUERY_3_4_5:
+            return self._serialize_query_3_4_5(message)
+        else:
+            raise ValueError(f"Invalid query type: {type_query}")
 
     def serialize_eof_message(self, message):
         return message_protocol.internal.serialize_eof([self.client_id, self.total_count_messages])

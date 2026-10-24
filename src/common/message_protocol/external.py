@@ -13,14 +13,14 @@ def _send_eof_transactions(socket: socket.socket):
     msg = external_serializer.serialize_uint32(constants.ExternalCommand.CMD_EOF)
     socket.sendall(msg)
 
-def _send_ack_batch(socket: socket.socket):
-    msg = external_serializer.serialize_uint32(constants.ExternalCommand.CMD_ACK_BATCH)
+def _send_ack(socket: socket.socket):
+    msg = external_serializer.serialize_uint32(constants.ExternalCommand.CMD_ACK)
     socket.sendall(msg)
 
 HANDLER_SEND = {
     constants.ExternalCommand.CMD_BATCH: _send_batch_transactions,
     constants.ExternalCommand.CMD_EOF: _send_eof_transactions,
-    constants.ExternalCommand.CMD_ACK_BATCH: _send_ack_batch,
+    constants.ExternalCommand.CMD_ACK: _send_ack,
 }
 
 def send_msg(socket: socket.socket, command: constants.ExternalCommand, *args):
@@ -56,7 +56,7 @@ def _recv_empty(socket: socket.socket):
 HANDLER_RECV = {
     constants.ExternalCommand.CMD_BATCH: _recv_batch_transactions,
     constants.ExternalCommand.CMD_EOF: _recv_empty,
-    constants.ExternalCommand.CMD_ACK_BATCH: _recv_empty,
+    constants.ExternalCommand.CMD_ACK: _recv_empty,
 }
 
 def recv_msg(socket: socket.socket):

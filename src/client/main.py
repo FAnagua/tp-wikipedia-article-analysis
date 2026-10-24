@@ -59,11 +59,15 @@ class Client:
             message_protocol.external.send_msg(self.server_socket, message_protocol.constants.ExternalCommand.CMD_BATCH, batch)
             # Esperar ACK del servidor
             command, _ = message_protocol.external.recv_msg(self.server_socket)
-            if command != message_protocol.constants.ExternalCommand.CMD_ACK_BATCH:
-                logging.error("Expected ACK_BATCH command from server, but received a different command.")
+            if command != message_protocol.constants.ExternalCommand.CMD_ACK:
+                logging.error("Expected ACK command from server, but received a different command.")
                 break
 
         message_protocol.external.send_msg(self.server_socket, message_protocol.constants.ExternalCommand.CMD_EOF)
+
+        command, _ = message_protocol.external.recv_msg(self.server_socket)
+        if command != message_protocol.constants.ExternalCommand.CMD_ACK:
+            logging.error("Expected ACK command from server after EOF, but received a different command.")
 
 def main() -> int:
     logging.basicConfig(level=logging.INFO)

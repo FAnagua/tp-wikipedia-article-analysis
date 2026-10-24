@@ -1,4 +1,36 @@
 services:
+  rabbitmq:
+    build:
+      context: ./src/Rabbitmq
+      dockerfile: Dockerfile
+    container_name: rabbitmq
+    environment:
+    - RABBITMQ_LOG_LEVELS=error
+    healthcheck:
+      interval: 5s
+      retries: 10
+      start_period: 50s
+      test: rabbitmq-diagnostics check_port_connectivity
+      timeout: 3s
+    ports:
+    - 5672:5672
+    - 15672:15672
+  gateway:
+    build:
+      context: ./src/
+      dockerfile: gateway/Dockerfile
+    container_name: gateway
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+    - INPUT_QUEUE=results_queue
+    - MOM_HOST=rabbitmq
+    - OUTPUT_QUEUE_QUERY_1_2=input_queue_1_2
+    - OUTPUT_QUEUE_QUERY_3_4_5=input_queue_3_4_5
+    - PYTHONUNBUFFERED=1
+    - SERVER_HOST=gateway
+    - SERVER_PORT=9090
   client_0:
     build:
       context: ./src/
@@ -16,19 +48,3 @@ services:
     volumes:
     - ./input:/input
     - ./output:/output
-  gateway:
-    build:
-      context: ./src/
-      dockerfile: gateway/Dockerfile
-    container_name: gateway
-    # depends_on:
-    #   rabbitmq:
-    #     condition: service_healthy
-    environment:
-    - INPUT_QUEUE=results_queue
-    - MOM_HOST=rabbitmq
-    - OUTPUT_QUEUE_QUERY_1_2=input_queue_1_2
-    - OUTPUT_QUEUE_QUERY_3_4_5=input_queue_3_4_5
-    - PYTHONUNBUFFERED=1
-    - SERVER_HOST=gateway
-    - SERVER_PORT=9090

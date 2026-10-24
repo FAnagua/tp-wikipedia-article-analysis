@@ -4,7 +4,7 @@ class ExternalCommand(IntEnum):
     """External commands that can be sent to the system."""
     CMD_BATCH= 0X01
     CMD_EOF = 0X02
-    CMD_ACK_BATCH = 0X03
+    CMD_ACK= 0X03
     # ACA TENDRIA QUE IR LOS COMANDOS DE CADA QUIERY EN RESPUETA, (VER LUEGO)
 
 class InternalCommand(IntEnum):

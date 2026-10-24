@@ -15,46 +15,38 @@ OUTPUT_QUEUE_QUERY_1_2 = os.environ["OUTPUT_QUEUE_QUERY_1_2"]
 OUTPUT_QUEUE_QUERY_3_4_5 = os.environ["OUTPUT_QUEUE_QUERY_3_4_5"]
 
 
-def handle_client_request(client_socket, message_handler: message_handler.MessageHandler):
-    # output_queue_query_1_2 = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, OUTPUT_QUEUE_QUERY_1_2)
-    # output_queue_query_3_4_5 = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, OUTPUT_QUEUE_QUERY_3_4_5)
+def handle_client_request(client_socket, message_handler_intence: message_handler.MessageHandler):
+    output_queue_query_1_2 = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, OUTPUT_QUEUE_QUERY_1_2)
+    output_queue_query_3_4_5 = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, OUTPUT_QUEUE_QUERY_3_4_5)
 
     try:
         while True:
             command, payload = message_protocol.external.recv_msg(client_socket)
 
             if command == message_protocol.external.constants.ExternalCommand.CMD_BATCH:
-                serialized_query_1_2 = message_handler.serialize_query_1_2(payload)
-                serialized_query_3_4_5 = message_handler.serialize_query_3_4_5(payload)
-
-                # output_queue_query_1_2.send(serialized_query_1_2)
-                # output_queue_query_3_4_5.send(serialized_query_3_4_5)
-
+                output_queue_query_1_2.send(message_handler_intence.serialize_queries(
+                    payload, message_handler.TypeQuery.QUERY_1_2))
+                output_queue_query_3_4_5.send(message_handler_intence.serialize_queries(
+                    payload, message_handler.TypeQuery.QUERY_3_4_5))
 
                 message_protocol.external.send_msg(
-                    client_socket, message_protocol.constants.ExternalCommand.CMD_ACK_BATCH
+                    client_socket, message_protocol.constants.ExternalCommand.CMD_ACK
                 )
-                # output_queue.send(serialized_message)
-                # message_protocol.external.send_msg(
-                #     client_socket, message_protocol.external.MsgType.ACK
-                # )
-                continue
-
-            if command == message_protocol.external.constants.ExternalCommand.CMD_EOF:
-                # serialized_message = message_handler.serialize_eof_message(message[1])
-                # output_queue.send(serialized_message)
-                # message_protocol.external.send_msg(
-                #     client_socket, message_protocol.external.MsgType.ACK
-                # )
+            elif command == message_protocol.constants.ExternalCommand.CMD_EOF:
+                serialized_message = message_handler_intence.serialize_eof_message(payload)
+                output_queue_query_1_2.send(serialized_message)
+                output_queue_query_3_4_5.send(serialized_message)
+                message_protocol.external.send_msg(
+                    client_socket, message_protocol.constants.ExternalCommand.CMD_ACK
+                )
                 return
     except socket.error:
         logging.error("The connection with the server was lost")
     except Exception as e:
         logging.error(e)
     finally:
-        # output_queue_query_1_2.close()
-        # output_queue_query_3_4_5.close()
-        pass
+        output_queue_query_1_2.close()
+        output_queue_query_3_4_5.close()
 
 # def handle_client_response(client_dict):
 #     input_queue = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, INPUT_QUEUE)
