@@ -1,0 +1,34 @@
+services:
+  client_0:
+    build:
+      context: ./src/
+      dockerfile: client/Dockerfile
+    container_name: client_0
+    depends_on:
+    - gateway
+    environment:
+    - INPUT_FILE=/input/wiki_sample.csv
+    - OUTPUT_FILE=/output/output_0.csv
+    - PYTHONUNBUFFERED=1
+    - SERVER_HOST=gateway
+    - SERVER_PORT=9090
+    - BATCH_SIZE=1000
+    volumes:
+    - ./input:/input
+    - ./output:/output
+  gateway:
+    build:
+      context: ./src/
+      dockerfile: gateway/Dockerfile
+    container_name: gateway
+    # depends_on:
+    #   rabbitmq:
+    #     condition: service_healthy
+    environment:
+    - INPUT_QUEUE=results_queue
+    - MOM_HOST=rabbitmq
+    - OUTPUT_QUEUE_QUERY_1_2=input_queue_1_2
+    - OUTPUT_QUEUE_QUERY_3_4_5=input_queue_3_4_5
+    - PYTHONUNBUFFERED=1
+    - SERVER_HOST=gateway
+    - SERVER_PORT=9090
