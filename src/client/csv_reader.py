@@ -1,6 +1,6 @@
 import csv
 import sys
-import json
+import ast
 csv.field_size_limit(sys.maxsize)
 
 
@@ -10,10 +10,41 @@ class CsvReader:
         self.batch_size = batch_size
 
     def _normalize_row(self, row):
-        return {
-            key: value if value != "" else None
-            for key, value in row.items()
-        }
+        normalized = {
+                    key: value if value != "" else None
+                    for key, value in row.items()
+                }
+
+        # Normalizar idioma
+        idioma = normalized.get("in_language")
+
+        if isinstance(idioma, str):
+            try:
+                idioma = ast.literal_eval(idioma)
+            except (ValueError, SyntaxError):
+                idioma = None
+
+        if isinstance(idioma, dict):
+            normalized["in_language"] = idioma.get("identifier")
+        else:
+            normalized["in_language"] = None
+
+        # Normalizar image solo quiero content_url
+
+        image = normalized.get("image")
+
+        if isinstance(image, str):
+            try:
+                image = ast.literal_eval(image)
+            except (ValueError, SyntaxError):
+                image = None
+
+        if isinstance(image, dict):
+            normalized["image"] = image.get("content_url")
+        else:
+            normalized["image"] = None
+
+        return normalized
 
     def __iter__(self):
         #estoy_en = 1
@@ -21,7 +52,7 @@ class CsvReader:
             reader = csv.DictReader(file)
             batch = []
 
-            next(reader, None)  # Saltar encabezado si uso reader , en el caso de DictReader no hace falta
+            #next(reader, None)  # Saltar encabezado si uso reader , en el caso de DictReader no hace falta
 
             for row in reader:
                 #print(json.dumps(row, indent=4, ensure_ascii=False)) Para printear bonito el diccionario con los datos de la fila

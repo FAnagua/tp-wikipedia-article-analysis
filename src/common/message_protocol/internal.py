@@ -8,6 +8,8 @@ def serialize_batch(message):
 
 def serialize_eof(message):
     return json.dumps([constants.InternalCommand.CMD_EOF, message]).encode("utf-8")
+def serialize_results_query_1(message):
+    return json.dumps([constants.InternalCommand.CMD_RESULTS_QUERY_1, message]).encode("utf-8")
 
 # def serialize_check_eof_readiness(message):
 #     return json.dumps([Command.CHECK_EOF_READINESS, message]).encode("utf-8")

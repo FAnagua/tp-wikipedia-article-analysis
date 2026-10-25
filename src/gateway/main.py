@@ -24,10 +24,11 @@ def handle_client_request(client_socket, message_handler_intence: message_handle
             command, payload = message_protocol.external.recv_msg(client_socket)
 
             if command == message_protocol.external.constants.ExternalCommand.CMD_BATCH:
-                output_queue_query_1_2.send(message_handler_intence.serialize_queries(
-                    payload, message_handler.TypeQuery.QUERY_1_2))
-                output_queue_query_3_4_5.send(message_handler_intence.serialize_queries(
-                    payload, message_handler.TypeQuery.QUERY_3_4_5))
+
+                output_query_1_2, output_query_3_4_5 = message_handler_intence.serialize_queries(payload)
+
+                output_queue_query_1_2.send(output_query_1_2)
+                output_queue_query_3_4_5.send(output_query_3_4_5)
 
                 message_protocol.external.send_msg(
                     client_socket, message_protocol.constants.ExternalCommand.CMD_ACK

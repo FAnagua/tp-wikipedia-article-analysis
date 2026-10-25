@@ -78,8 +78,32 @@ def create_client(client_id):
         ],
     }
 
+def create_worker_general_filter(worker_id, amount):
+    return {
+        "build": {
+            "context": "./src/",
+            "dockerfile": "workers/general_filter/Dockerfile",
+        },
+        "container_name": f"general_filter_{worker_id}",
+        "depends_on": [
+            "gateway",
+        ],
+        "environment": [
+            f"ID={worker_id}",
+            "MOM_HOST=rabbitmq",
+            "INPUT_QUEUE_QUERY_1_2=input_queue_1_2",
+            "OUTPUT_QUEUE_RESULTS=results_queue",
+            "OUTPUT_QUEUE_DOWNLOADER=input_queue_downloader",
+            f"GENERAL_FILTER_AMMOUNT={amount}",
+            "GENERAL_FILTER_PREFIX=general_filter",
+            "PYTHONUNBUFFERED=1",
+        ],
+    }
+
 def generate_compose(
-    clients):
+    clients,
+    general_filter_workers,  
+):
     services = {}
 
     # Servicios únicos
@@ -89,6 +113,10 @@ def generate_compose(
     # Clientes
     for client_id in range(clients):
         services[f"client_{client_id}"] = create_client(client_id)
+
+    # General Filter Workers
+    for worker_id in range(general_filter_workers):
+        services[f"general_filter_{worker_id}"] = create_worker_general_filter(worker_id, general_filter_workers)
 
     return {
         "services": services,
@@ -105,6 +133,13 @@ def parse_arguments():
         type=int,
         default=1,
         help="Cantidad de clientes.",
+    )
+
+    parser.add_argument(
+        "--general-filters",
+        type=int,
+        default=1,
+        help="Cantidad de workers de general_filter.",
     )
 
     return parser.parse_args()
@@ -125,6 +160,7 @@ def main():
 
     compose = generate_compose(
         clients=args.clients,
+        general_filter_workers=args.general_filters,
     )
 
     output_file = Path("docker-compose.yaml")

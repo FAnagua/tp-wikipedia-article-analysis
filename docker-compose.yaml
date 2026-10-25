@@ -48,3 +48,19 @@ services:
     volumes:
     - ./input:/input
     - ./output:/output
+  general_filter_0:
+    build:
+      context: ./src/
+      dockerfile: workers/general_filter/Dockerfile
+    container_name: general_filter_0
+    depends_on:
+    - gateway
+    environment:
+    - ID=0
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE_QUERY_1_2=input_queue_1_2
+    - OUTPUT_QUEUE_RESULTS=results_queue
+    - OUTPUT_QUEUE_DOWNLOADER=input_queue_downloader
+    - GENERAL_FILTER_AMMOUNT=1
+    - GENERAL_FILTER_PREFIX=general_filter
+    - PYTHONUNBUFFERED=1
