@@ -15,3 +15,7 @@ down:
 logs:
 	docker compose -f docker-compose.yaml logs
 .PHONY: logs
+
+test:
+	python3 tests/run.py
+.PHONY: test
