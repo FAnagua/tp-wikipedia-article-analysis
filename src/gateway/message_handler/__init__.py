@@ -1,1 +1,1 @@
-from .message_handler import MessageHandler, TypeQuery
+from .message_handler import MessageHandler
