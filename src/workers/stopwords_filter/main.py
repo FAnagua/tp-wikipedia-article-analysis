@@ -3,6 +3,7 @@ import logging
 import os, re, nltk
 
 from common import middleware, message_protocol
+from common.utils.filter_common import filter_fields
 
 from nltk.corpus import stopwords
 
@@ -37,8 +38,7 @@ class StopWordsFilter:
         if not isinstance(text, str):
             return ""
 
-        # actual_stop_words = stop_words_en if in_language == "en" else stop_words_fr if in_language == "fr" else set()
-        actual_stop_words = stop_words_en
+        actual_stop_words = stop_words_en if in_language == "en" else stop_words_fr if in_language == "fr" else set()
 
         text = text.lower()
         text = re.sub(r'[^a-zA-Z\s]', '', text)
@@ -54,43 +54,29 @@ class StopWordsFilter:
         return " ".join(unique_filtered_words)
 
     def _process_data(self, client_id, batch):
-        print(f"Client id: {client_id}")
-        print(f"Processing data: {batch}")
-
         try:
-            logging.info("Mensaje recibido en stopwords_filter, procesando...")
-
-            for row in batch:
-                print(f"Row: {row}")
-            
-            logging.info(f"Procesando lote de {len(batch)} items para client/batch: {client_id}")
-            
-            payload_q3 = []
-            payload_q4 = []
-            payload_q5 = []
+            processed_items = []
 
             for item in batch:
                 raw_abstract = item.get("abstract", "")
                 in_language = item.get("in_language", "")
                 clean_abstract = self.process_abstract(raw_abstract, in_language)
                 
-                # Extraer otros campos necesarios
-                url = item.get("url", "")
-                date_modified = item.get("date_modified", "")
+                item_copy = item.copy()
+                item_copy["abstract"] = clean_abstract
+                processed_items.append(item_copy)
 
-                payload_q3.append([client_id, clean_abstract, in_language])
-                
-                payload_q4.append([client_id, clean_abstract])
-                
-                payload_q5.append([client_id, date_modified, clean_abstract, url])
+            payload_q3 = filter_fields(processed_items, ["abstract", "in_language"])
+            payload_q4 = filter_fields(processed_items, ["abstract"])
+            payload_q5 = filter_fields(processed_items, ["date_modified", "abstract", "url"])
 
-            print(f"Payload for Query 3: {payload_q3}")
-            print(f"Payload for Query 4: {payload_q4}")
-            print(f"Payload for Query 5: {payload_q5}")
-            # self.output_queue_q3.send(message_protocol.internal.serialize_batch(payload_q3))
-            # self.queue_q3.send(message_protocol.internal.serialize([client_id, payload_q3]))
-            # self.queue_q4.send(message_protocol.internal.serialize([client_id, payload_q4]))
-            # self.queue_q5.send(message_protocol.internal.serialize([client_id, payload_q5]))
+            msg_q3 = [client_id, payload_q3]
+            msg_q4 = [client_id, payload_q4]
+            msg_q5 = [client_id, payload_q5]
+
+            self.output_queue_q3.send(message_protocol.internal.serialize_batch(msg_q3))
+            self.output_queue_q4.send(message_protocol.internal.serialize_batch(msg_q4))
+            self.output_queue_q5.send(message_protocol.internal.serialize_batch(msg_q5))
 
             logging.info("Lote procesado y distribuido a las colas de las queries 3, 4 y 5 con éxito.")
             
@@ -98,18 +84,22 @@ class StopWordsFilter:
             logging.error(f"Error procesando el mensaje: {e}")
         return
     
-    def _process_eof(self, *args):
-        print(f"Processing EOF: {args}")
+    def _process_eof(self, client_id, total_batches):
+        try:            
+            self.output_queue_q3.send(message_protocol.internal.serialize_eof([client_id, total_batches]))
+            self.output_queue_q4.send(message_protocol.internal.serialize_eof([client_id, total_batches]))
+            self.output_queue_q5.send(message_protocol.internal.serialize_eof([client_id, total_batches]))
+                
+        except Exception as e:
+            logging.error(f"Error procesando el EOF: {e}")
         return
     
     def process_data_messsage(self, message, ack, nack):
-        print(f"Received messageeeeeeeeeeeeeeeeeeeeeeeeeee: {message}")
         cmd, payload = message_protocol.internal.deserialize(message)
-        print(f"Received message with cmd {cmd}")
         if cmd == message_protocol.constants.ExternalCommand.CMD_BATCH:
             self._process_data(*payload)
         elif cmd == message_protocol.constants.ExternalCommand.CMD_EOF:
-            self._process_eof(payload)
+            self._process_eof(*payload)
         ack()
 
     def start(self):
