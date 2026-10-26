@@ -64,3 +64,18 @@ services:
     - GENERAL_FILTER_AMMOUNT=1
     - GENERAL_FILTER_PREFIX=general_filter
     - PYTHONUNBUFFERED=1
+  stopwords_filter:
+    build:
+      context: ./src/
+      dockerfile: workers/stopwords_filter/Dockerfile
+    container_name: stopwords_filter
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=input_queue_3_4_5
+    - OUTPUT_QUEUE_QUERY_3=queue_query_3
+    - OUTPUT_QUEUE_QUERY_4=queue_query_4
+    - OUTPUT_QUEUE_QUERY_5=queue_query_5
+    - PYTHONUNBUFFERED=1
