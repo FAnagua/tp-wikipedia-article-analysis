@@ -40,7 +40,7 @@ services:
     - gateway
     environment:
     - INPUT_FILE=/input/wiki_sample.csv
-    - OUTPUT_FILE_Q1=/output/output_0.csv
+    - OUTPUT_FILE_Q1=/output/output_q1_0.csv
     - OUTPUT_FILE_Q2=/output/output_q2_0.csv
     - OUTPUT_FILE_Q3=/output/output_q3_0.csv
     - OUTPUT_FILE_Q4=/output/output_q4_0.csv
