@@ -1,4 +1,5 @@
 import json
+import base64
 from . import constants
 
 
@@ -8,11 +9,20 @@ def serialize_batch(message):
 
 def serialize_eof(message):
     return json.dumps([constants.InternalCommand.CMD_EOF, message]).encode("utf-8")
+
 def serialize_results_query_1(message):
     return json.dumps([constants.InternalCommand.CMD_RESULTS_QUERY_1, message]).encode("utf-8")
 
 def serialize_end_q1(client_id):
     return json.dumps([constants.InternalCommand.CMD_END_Q1, [client_id]]).encode("utf-8")
+
+def serialize_results_query_2(client_id, results):
+    for result in results:
+        result["image"] = base64.b64encode(result["image"]).decode("ascii") #if result["image"] else None  # Encode the image content to base64
+    return json.dumps([constants.InternalCommand.CMD_RESULTS_QUERY_2, [client_id, results]]).encode("utf-8")
+
+def serialize_end_q2(client_id):
+    return json.dumps([constants.InternalCommand.CMD_END_Q2, [client_id]]).encode("utf-8")
 
 # def serialize_check_eof_readiness(message):
 #     return json.dumps([Command.CHECK_EOF_READINESS, message]).encode("utf-8")

@@ -8,8 +8,11 @@ from asyncio import IncompleteReadError
 
 from common import message_protocol
 from csv_reader import CsvReader
+from csv_writer import CsvWriter
 from config import Config
 import time
+
+from pathlib import Path
 
 # El receptor lee el socket y pasa los ACK al emisor mediante una queue.
 
@@ -33,6 +36,7 @@ class Client:
         self.receiver_error = None
         self.server_socket: socket.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._prev_sigterm_handler = signal.signal(signal.SIGTERM, self.handle_sigterm)
+        self.numb_images_downloaded = 0
 
     def connect(self) -> None:
         print(f"Connecting to server at {self.config.SERVER_HOST}:{self.config.SERVER_PORT}...")
@@ -78,13 +82,23 @@ class Client:
         if isinstance(response, Exception):
             raise response
 
+    def save_image(self, image_content: bytes) -> str:
+        images_dir = Path(self.config.PATH_TO_IMAGES)
+        images_dir.mkdir(parents=True, exist_ok=True)
+        self.numb_images_downloaded += 1
+
+        image_filename = f"image_{self.numb_images_downloaded}.img"
+        image_path = images_dir / image_filename
+        image_path.write_bytes(image_content)
+        # with open(image_path, "wb") as image_file:
+        #     image_file.write(image_content)
+
+        return str(image_path)
+
     def receive_responses(self) -> None:
         commands = message_protocol.constants.ExternalCommand
         try:
-            with open(self.config.OUTPUT_FILE, "w", newline="", encoding="utf-8") as output:
-                writer = csv.DictWriter(output, fieldnames=["date_modified", "url"])
-                writer.writeheader()
-                output.flush()
+            with CsvWriter(self.config.OUTPUT_CONFIGS) as csv_writer:
                 while not self.closed:
                     command, payload = message_protocol.external.recv_msg(self.server_socket)
                     if command == commands.CMD_ACK:
@@ -92,12 +106,18 @@ class Client:
                             self.input_acked = True
                         self.ack_queue.put(command)
                     elif command == commands.CMD_RESULTS_QUERY_1:
-                        writer.writerows(payload)
-                        output.flush()
                         logging.info("Resultados Q1 recibidos: %s", len(payload))
+                        csv_writer.write(1, payload)
+                    elif command == commands.CMD_RESULTS_QUERY_2:
+                        logging.info("Resultados Q2 recibidos: %s", len(payload))
+                        payload[0]["image_path"] = self.save_image(payload[0].pop("image")) # PORQUE POR AHORA SOLO ENVIAMOS UN SOLO MESAJE SIEMPRE (IGUAL EL CODIGO DEL PROTOCOLO CONTEMPLA QUE SE PUEDAN ENVIAR VARIOS MENSAJES DE RESULTADOS DE Q2, PERO POR AHORA SOLO SE ENVIA UNO)
+                        csv_writer.write(2, payload)
                     elif command == commands.CMD_END_Q1:
                         self.completed_queries.add(1)
                         logging.info("Query 1 finalizada")
+                    elif command == commands.CMD_END_Q2:
+                        self.completed_queries.add(2)
+                        logging.info("Query 2 finalizada")
                     else:
                         raise ValueError(f"Unexpected response command: {command}")
                     if self.input_acked and len(self.completed_queries) == self.config.EXPECTED_QUERYS:
