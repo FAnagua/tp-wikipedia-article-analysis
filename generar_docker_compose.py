@@ -66,7 +66,7 @@ def create_client(client_id):
         ],
         "environment": [
             "INPUT_FILE=/input/wiki_sample.csv",
-            f"OUTPUT_FILE_Q1=/output/output_{client_id}.csv",
+            f"OUTPUT_FILE_Q1=/output/output_q1_{client_id}.csv",
             f"OUTPUT_FILE_Q2=/output/output_q2_{client_id}.csv",
             f"OUTPUT_FILE_Q3=/output/output_q3_{client_id}.csv",
             f"OUTPUT_FILE_Q4=/output/output_q4_{client_id}.csv",
@@ -200,7 +200,7 @@ def parse_arguments():
     )
 
     parser.add_argument(
-        "--stopword-filters",
+        "--stopwords-filters",
         type=int,
         default=1,
         help="Cantidad de workers de stopword_filter.",
@@ -221,7 +221,7 @@ def validate_arguments(args):
         raise ValueError("--clients debe ser mayor a 0.")
     if args.general_filters <= 0:
         raise ValueError("--general-filters debe ser mayor a 0.")
-    if args.stopword_filters <= 0:
+    if args.stopwords_filters <= 0:
         raise ValueError("--stopword-filters debe ser mayor a 0.")
     if args.downloaders <= 0:
         raise ValueError("--downloaders debe ser mayor a 0.")
@@ -238,7 +238,7 @@ def main():
     compose = generate_compose(
         clients=args.clients,
         general_filter_workers=args.general_filters,
-        stopword_filter_workers=args.stopword_filters,
+        stopword_filter_workers=args.stopwords_filters,
         downloader_workers=args.downloaders,
 
     )

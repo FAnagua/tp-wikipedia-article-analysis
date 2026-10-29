@@ -83,6 +83,9 @@ class Client:
             raise response
 
     def save_image(self, image_content: bytes) -> str:
+        if not image_content:
+            logging.warning("No image content to save.")
+            return ""
         images_dir = Path(self.config.PATH_TO_IMAGES)
         images_dir.mkdir(parents=True, exist_ok=True)
         self.numb_images_downloaded += 1
