@@ -1,9 +1,9 @@
 """Genera query_1.csv ... query_5.csv siguiendo el notebook de referencia."""
 import argparse
+import ast
 from collections import Counter
 import csv
 from datetime import datetime
-import json
 from pathlib import Path
 import re
 import sys
@@ -28,7 +28,7 @@ def load_stopwords():
 def parse_object(value):
     if not value:
         return {}
-    return json.loads(value)
+    return ast.literal_eval(value)
 
 
 def read_articles(input_file):
@@ -41,7 +41,10 @@ def read_articles(input_file):
         article["in_language"] = language.get("identifier") if isinstance(language, dict) else None
         article["image"] = image.get("content_url") if isinstance(image, dict) else None
         date = article["date_modified"]
-        article["year"] = datetime.fromisoformat(date).year if date else None
+        try:
+            article["year"] = datetime.strptime(date, "%Y-%m-%d %H:%M:%S").year if date else None
+        except (TypeError, ValueError):
+            article["year"] = None
         # El notebook no incluye abstracts nulos en el denominador del promedio.
         article["abstract"] = article["abstract"] or None
     return articles
@@ -60,8 +63,9 @@ def has_biography(sections):
     if not isinstance(sections, str) or not sections:
         return False
     return any(
-        section.get("name", "").lower() in ("biography", "biographie")
-        for section in json.loads(sections)
+        section.get("type") == "section"
+        and section.get("name", "").lower() in ("biography", "biographie")
+        for section in ast.literal_eval(sections)
     )
 
 
@@ -71,7 +75,7 @@ def calculate_queries(articles, stop_words):
 
     query_1 = [(a["date_modified"], a["url"]) for a in before if a["in_language"] == "en"]
     query_2 = [
-        (a["name"], a["date_modified"], a["image"])
+        (a["name"], a["url"], a["image"])
         for a in before if has_biography(a["sections"])
     ]
 
@@ -106,7 +110,7 @@ def calculate_queries(articles, stop_words):
 
     return [
         (["date_modified", "url"], query_1),
-        (["name", "date_modified", "image"], query_2),
+        (["name", "url", "image"], query_2),
         (["word", "count"], query_3),
         (["word"], query_4),
         (["url", "abstract_word_count"], query_5),

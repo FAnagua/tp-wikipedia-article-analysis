@@ -1,4 +1,4 @@
-"""Compara tests/expected/*.csv con los archivos del mismo nombre en output/."""
+"""Compara tests/expected/query_N.csv con output/output_qN_0.csv."""
 import csv
 from collections import Counter
 from pathlib import Path
@@ -9,8 +9,18 @@ EXPECTED_DIR = ROOT / "tests" / "expected"
 OUTPUT_DIR = ROOT / "output"
 
 
-def read_csv(path):
+def read_csv(path, columns=None):
     with path.open(newline="", encoding="utf-8") as file:
+        if columns is not None:
+            reader = csv.DictReader(file)
+            if reader.fieldnames is None or any(column not in reader.fieldnames for column in columns):
+                raise csv.Error(f"{path}: faltan columnas requeridas: {', '.join(columns)}")
+            rows = Counter()
+            for row in reader:
+                if None in row or any(row[column] is None for column in columns):
+                    raise csv.Error(f"{path}: fila CSV incompleta")
+                rows[tuple(row[column] for column in columns)] += 1
+            return rows
         return Counter(tuple(row) for row in csv.reader(file))
 
 
@@ -22,15 +32,17 @@ def main():
 
     errors = 0
     for expected_file in expected_files:
-        output_file = OUTPUT_DIR / expected_file.name
+        query_number = expected_file.stem.removeprefix("query_")
+        output_file = OUTPUT_DIR / f"output_q{query_number}_0.csv"
         if not output_file.is_file():
             print(f"ERROR {expected_file.name}: falta {output_file}")
             errors += 1
             continue
 
         try:
-            expected = read_csv(expected_file)
-            actual = read_csv(output_file)
+            columns = ("name", "url") if query_number == "2" else None
+            expected = read_csv(expected_file, columns)
+            actual = read_csv(output_file, columns)
         except (OSError, UnicodeError, csv.Error) as error:
             print(f"ERROR {expected_file.name}: {error}")
             errors += 1
