@@ -4,6 +4,8 @@ services:
       context: ./src/Rabbitmq
       dockerfile: Dockerfile
     container_name: rabbitmq
+    # logging:
+    #   driver: "none"
     environment:
     - RABBITMQ_LOG_LEVELS=error
     healthcheck:
@@ -79,3 +81,22 @@ services:
     - OUTPUT_QUEUE_QUERY_4=queue_query_4
     - OUTPUT_QUEUE_QUERY_5=queue_query_5
     - PYTHONUNBUFFERED=1
+  sum_0:
+      build:
+        context: ./src/
+        dockerfile: workers/repeated_word_sum/Dockerfile
+      container_name: sum_0
+      depends_on:
+      - stopwords_filter
+      # - aggregation_0
+      # - aggregation_1
+      # - aggregation_2
+      environment:
+      - AGGREGATION_AMOUNT=3
+      - AGGREGATION_PREFIX=aggregation
+      - ID=0
+      - INPUT_QUEUE=queue_query_4
+      - MOM_HOST=rabbitmq
+      - PYTHONUNBUFFERED=1
+      - SUM_AMOUNT=1
+      - SUM_PREFIX=sum

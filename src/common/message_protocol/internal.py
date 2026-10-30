@@ -14,6 +14,9 @@ def serialize_results_query_1(message):
 def serialize_end_q1(client_id):
     return json.dumps([constants.InternalCommand.CMD_END_Q1, [client_id]]).encode("utf-8")
 
+def serialize_control_message(message):
+    return json.dumps(message).encode("utf-8")
+
 # def serialize_check_eof_readiness(message):
 #     return json.dumps([Command.CHECK_EOF_READINESS, message]).encode("utf-8")
 
