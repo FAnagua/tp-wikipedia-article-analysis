@@ -134,14 +134,13 @@ class WordsSum:
 
         for final_word_item in client_dict.values():
             batch.append([
-                client_id,
                 final_word_item.word,
                 final_word_item.amount,
             ])
 
             if len(batch) == batch_size:
                 aggregator.send(
-                    message_protocol.internal.serialize_batch(batch)
+                    message_protocol.internal.serialize_batch([client_id, batch])
                 )
 
                 logging.info(
@@ -155,7 +154,7 @@ class WordsSum:
 
         if batch:
             aggregator.send(
-                message_protocol.internal.serialize_batch(batch)
+                message_protocol.internal.serialize_batch([client_id, batch])
             )
 
         logging.info("Broadcasting EOF message")
@@ -168,7 +167,7 @@ class WordsSum:
     def process_data_messsage(
         self, message, ack, nack, sum_control_publisher
     ):
-        logging.info(f"Received message for processing, {message}")
+        # logging.info(f"Received message for processing, {message}")
         cmd, payload = message_protocol.internal.deserialize(message)
 
         if cmd == message_protocol.constants.ExternalCommand.CMD_BATCH:
