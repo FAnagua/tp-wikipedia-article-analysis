@@ -74,6 +74,16 @@ def handle_client_response(client_dict):
                 client_id, = payload
                 external_command = message_protocol.constants.ExternalCommand.CMD_END_Q1
                 args = ()
+            elif command == message_protocol.constants.InternalCommand.CMD_RESULTS_QUERY_2:
+                client_id, results = payload
+                external_command = message_protocol.constants.ExternalCommand.CMD_RESULTS_QUERY_2
+                logging.info("Forwarding results Q2 for client %s: %s", client_id, results)
+                args = (results,)
+            elif command == message_protocol.constants.InternalCommand.CMD_END_Q2:
+                client_id, = payload
+                external_command = message_protocol.constants.ExternalCommand.CMD_END_Q2
+                args = ()
+
             else:
                 raise ValueError("Unsupported result command")
             if not isinstance(client_id, str):

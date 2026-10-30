@@ -1,4 +1,5 @@
 import json
+import base64
 
 UINT32_SIZE = 4
 BOOL_SIZE = 1
@@ -35,3 +36,10 @@ def serialize_batch(batch):
 
 def deserialize_batch(b):
     return json.loads(b.decode("utf-8"))
+
+def deserialize_batch_image(b):
+    batch = json.loads(b.decode("utf-8"))
+    for item in batch:
+        if "image" in item and item["image"] is not None:
+            item["image"] = base64.b64decode(item["image"].encode("ascii"))
+    return batch
