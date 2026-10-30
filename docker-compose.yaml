@@ -40,7 +40,12 @@ services:
     - gateway
     environment:
     - INPUT_FILE=/input/wiki_sample.csv
-    - OUTPUT_FILE=/output/output_0.csv
+    - OUTPUT_FILE_Q1=/output/output_q1_0.csv
+    - OUTPUT_FILE_Q2=/output/output_q2_0.csv
+    - OUTPUT_FILE_Q3=/output/output_q3_0.csv
+    - OUTPUT_FILE_Q4=/output/output_q4_0.csv
+    - OUTPUT_FILE_Q5=/output/output_q5_0.csv
+    - PATH_TO_IMAGES=/output/images/client_0
     - PYTHONUNBUFFERED=1
     - SERVER_HOST=gateway
     - SERVER_PORT=9090
@@ -64,18 +69,33 @@ services:
     - GENERAL_FILTER_AMMOUNT=1
     - GENERAL_FILTER_PREFIX=general_filter
     - PYTHONUNBUFFERED=1
-  stopwords_filter:
+  stopwords_filter_0:
     build:
       context: ./src/
       dockerfile: workers/stopwords_filter/Dockerfile
-    container_name: stopwords_filter
+    container_name: stopwords_filter_0
     depends_on:
-      rabbitmq:
-        condition: service_healthy
+    - gateway
     environment:
+    - ID=0
     - MOM_HOST=rabbitmq
     - INPUT_QUEUE=input_queue_3_4_5
     - OUTPUT_QUEUE_QUERY_3=queue_query_3
     - OUTPUT_QUEUE_QUERY_4=queue_query_4
     - OUTPUT_QUEUE_QUERY_5=queue_query_5
+    - PYTHONUNBUFFERED=1
+  downloader_0:
+    build:
+      context: ./src/
+      dockerfile: workers/downloader/Dockerfile
+    container_name: downloader_0
+    depends_on:
+    - gateway
+    environment:
+    - ID=0
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE_DOWNLOADER=input_queue_downloader
+    - OUTPUT_QUEUE_RESULTS=results_queue
+    - DOWNLOADER_AMMOUNT=1
+    - DOWNLOADER_PREFIX=downloader
     - PYTHONUNBUFFERED=1

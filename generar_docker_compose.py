@@ -66,7 +66,12 @@ def create_client(client_id):
         ],
         "environment": [
             "INPUT_FILE=/input/wiki_sample.csv",
-            f"OUTPUT_FILE=/output/output_{client_id}.csv",
+            f"OUTPUT_FILE_Q1=/output/output_q1_{client_id}.csv",
+            f"OUTPUT_FILE_Q2=/output/output_q2_{client_id}.csv",
+            f"OUTPUT_FILE_Q3=/output/output_q3_{client_id}.csv",
+            f"OUTPUT_FILE_Q4=/output/output_q4_{client_id}.csv",
+            f"OUTPUT_FILE_Q5=/output/output_q5_{client_id}.csv",
+            f"PATH_TO_IMAGES=/output/images/client_{client_id}",
             "PYTHONUNBUFFERED=1",
             "SERVER_HOST=gateway",
             "SERVER_PORT=9090",
@@ -100,9 +105,53 @@ def create_worker_general_filter(worker_id, amount):
         ],
     }
 
+def create_worker_stopword_filter(worker_id):
+    return {
+        "build": {
+            "context": "./src/",
+            "dockerfile": "workers/stopwords_filter/Dockerfile",
+        },
+        "container_name": f"stopwords_filter_{worker_id}",
+        "depends_on": [
+            "gateway",
+        ],
+        "environment": [
+            f"ID={worker_id}",
+            "MOM_HOST=rabbitmq",
+            "INPUT_QUEUE=input_queue_3_4_5",
+            "OUTPUT_QUEUE_QUERY_3=queue_query_3",
+            "OUTPUT_QUEUE_QUERY_4=queue_query_4",
+            "OUTPUT_QUEUE_QUERY_5=queue_query_5",
+            "PYTHONUNBUFFERED=1",
+        ],
+    }
+
+def create_worker_downloader(worker_id, amount):
+    return {
+        "build": {
+            "context": "./src/",
+            "dockerfile": "workers/downloader/Dockerfile",
+        },
+        "container_name": f"downloader_{worker_id}",
+        "depends_on": [
+            "gateway",
+        ],
+        "environment": [
+            f"ID={worker_id}",
+            "MOM_HOST=rabbitmq",
+            "INPUT_QUEUE_DOWNLOADER=input_queue_downloader",
+            "OUTPUT_QUEUE_RESULTS=results_queue",
+            f"DOWNLOADER_AMMOUNT={amount}",
+            "DOWNLOADER_PREFIX=downloader",
+            "PYTHONUNBUFFERED=1",
+        ],
+    }
+
 def generate_compose(
     clients,
-    general_filter_workers,  
+    general_filter_workers,
+    stopword_filter_workers,
+    downloader_workers  
 ):
     services = {}
 
@@ -117,6 +166,14 @@ def generate_compose(
     # General Filter Workers
     for worker_id in range(general_filter_workers):
         services[f"general_filter_{worker_id}"] = create_worker_general_filter(worker_id, general_filter_workers)
+
+    # Stopword Filter Workers
+    for worker_id in range(stopword_filter_workers):
+        services[f"stopwords_filter_{worker_id}"] = create_worker_stopword_filter(worker_id)
+
+    # Downloader Workers
+    for worker_id in range(downloader_workers):
+        services[f"downloader_{worker_id}"] = create_worker_downloader(worker_id, downloader_workers)
 
     return {
         "services": services,
@@ -142,12 +199,32 @@ def parse_arguments():
         help="Cantidad de workers de general_filter.",
     )
 
+    parser.add_argument(
+        "--stopwords-filters",
+        type=int,
+        default=1,
+        help="Cantidad de workers de stopword_filter.",
+    )
+
+    parser.add_argument(
+        "--downloaders",
+        type=int,
+        default=1,
+        help="Cantidad de workers de downloader.",
+    )
+
     return parser.parse_args()
 
 
 def validate_arguments(args):
     if args.clients <= 0:
         raise ValueError("--clients debe ser mayor a 0.")
+    if args.general_filters <= 0:
+        raise ValueError("--general-filters debe ser mayor a 0.")
+    if args.stopwords_filters <= 0:
+        raise ValueError("--stopword-filters debe ser mayor a 0.")
+    if args.downloaders <= 0:
+        raise ValueError("--downloaders debe ser mayor a 0.")
 
 def main():
     args = parse_arguments()
@@ -161,6 +238,9 @@ def main():
     compose = generate_compose(
         clients=args.clients,
         general_filter_workers=args.general_filters,
+        stopword_filter_workers=args.stopwords_filters,
+        downloader_workers=args.downloaders,
+
     )
 
     output_file = Path("docker-compose.yaml")

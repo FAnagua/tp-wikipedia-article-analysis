@@ -12,9 +12,9 @@ FIELDS_RES_QUERY_1 = {
 }
 
 FIELDS_QUERY_2 = {
-    "date_modified",
     "image",
     "name",
+    "url",
 }
 
 BIOGRAPHY_SECTION_NAMES = ['biographie', 'biography']
@@ -33,6 +33,9 @@ class GeneralFilter:
         )
 
     def _filter_date_modified_2020(self, batch):
+        #ignoro el filtro para probar
+        #return batch
+    
         filtrados = []
 
         for item in batch:
@@ -107,6 +110,12 @@ class GeneralFilter:
 
     def _process_eof(self, client_id, total_messages):
         logging.info(f"Received EOF from client {client_id}. Total messages processed: {total_messages}")
+        if self.config.GENERAL_FILTER_AMMOUNT == 1:
+            self.output_queue_results.send(message_protocol.internal.serialize_end_q1(client_id))
+            # En en lugar del 100 tendria q ver el total de mensajes enviados al downloader, pero como no hay un contador de mensajes enviados al downloader, lo dejo en 100
+            self.output_queue_downloader.send(message_protocol.internal.serialize_eof([client_id, 100]))
+        else:
+            logging.warning("Q1 completion requires EOF coordination between general filters")
         
 
     def process_data_message(self, message, ack, nack):

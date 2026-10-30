@@ -1,13 +1,20 @@
 import logging
 import socket
 import signal
+import csv
+import queue
+import threading
+from asyncio import IncompleteReadError
 
 from common import message_protocol
 from csv_reader import CsvReader
+from csv_writer import CsvWriter
 from config import Config
 import time
 
-## CAPAZ COVIENE TENER 2 THREAD UNO QUE ENVIA OTRO Q RECIVE UNIDOS PORUN QUEUE THREAD SAFE POR QUE SE TIENEN QUE ESPERAR LOS ACK DE CADA BATCH
+from pathlib import Path
+
+# El receptor lee el socket y pasa los ACK al emisor mediante una queue.
 
 ## El protocolo conviene que sea asi:
 ## 1. Cliente envia batch de registros
@@ -21,8 +28,15 @@ class Client:
         self.config = Config()
         self.csv_reader = CsvReader(self.config.INPUT_FILE, self.config.BATCH_SIZE)
         self.closed = False
+        self.ack_queue = queue.Queue()
+        self.responses_done = threading.Event()
+        self.eof_sent = threading.Event()
+        self.input_acked = False
+        self.completed_queries = set()
+        self.receiver_error = None
         self.server_socket: socket.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self._prev_sigterm_handler = signal.signal(signal.SIGTERM, self.handle_sigterm)
+        self.numb_images_downloaded = 0
 
     def connect(self) -> None:
         print(f"Connecting to server at {self.config.SERVER_HOST}:{self.config.SERVER_PORT}...")
@@ -51,23 +65,101 @@ class Client:
 
 
     def disconnect(self) -> None:
+        self.closed = True
+        self.ack_queue.put(ConnectionAbortedError("Client disconnected"))
+        self.responses_done.set()
         if self.server_socket:
-            self.server_socket.shutdown(socket.SHUT_RDWR)
+            try:
+                self.server_socket.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            self.server_socket.close()
+
+    def wait_for_ack(self) -> None:
+        if self.closed:
+            raise ConnectionAbortedError("Client disconnected")
+        response = self.ack_queue.get()
+        if isinstance(response, Exception):
+            raise response
+
+    def save_image(self, image_content: bytes) -> str:
+        if not image_content:
+            logging.warning("No image content to save.")
+            return ""
+        images_dir = Path(self.config.PATH_TO_IMAGES)
+        images_dir.mkdir(parents=True, exist_ok=True)
+        self.numb_images_downloaded += 1
+
+        image_filename = f"image_{self.numb_images_downloaded}.img"
+        image_path = images_dir / image_filename
+        image_path.write_bytes(image_content)
+        # with open(image_path, "wb") as image_file:
+        #     image_file.write(image_content)
+
+        return str(image_path)
+
+    def receive_responses(self) -> None:
+        commands = message_protocol.constants.ExternalCommand
+        try:
+            with CsvWriter(self.config.OUTPUT_CONFIGS) as csv_writer:
+                while not self.closed:
+                    command, payload = message_protocol.external.recv_msg(self.server_socket)
+                    if command == commands.CMD_ACK:
+                        if self.eof_sent.is_set():
+                            self.input_acked = True
+                        self.ack_queue.put(command)
+                    elif command == commands.CMD_RESULTS_QUERY_1:
+                        logging.info("Resultados Q1 recibidos: %s", len(payload))
+                        csv_writer.write(1, payload)
+                    elif command == commands.CMD_RESULTS_QUERY_2:
+                        logging.info("Resultados Q2 recibidos: %s", len(payload))
+                        payload[0]["image_path"] = self.save_image(payload[0].pop("image")) # PORQUE POR AHORA SOLO ENVIAMOS UN SOLO MESAJE SIEMPRE (IGUAL EL CODIGO DEL PROTOCOLO CONTEMPLA QUE SE PUEDAN ENVIAR VARIOS MENSAJES DE RESULTADOS DE Q2, PERO POR AHORA SOLO SE ENVIA UNO)
+                        csv_writer.write(2, payload)
+                    elif command == commands.CMD_END_Q1:
+                        self.completed_queries.add(1)
+                        logging.info("Query 1 finalizada")
+                    elif command == commands.CMD_END_Q2:
+                        self.completed_queries.add(2)
+                        logging.info("Query 2 finalizada")
+                    else:
+                        raise ValueError(f"Unexpected response command: {command}")
+                    if self.input_acked and len(self.completed_queries) == self.config.EXPECTED_QUERYS:
+                        self.responses_done.set()
+                        return
+        except Exception as e:
+            if not self.closed:
+                if isinstance(e, IncompleteReadError):
+                    e = ConnectionError("Server disconnected before completion")
+                self.receiver_error = e
+                self.ack_queue.put(e)
+                self.responses_done.set()
+
+    def run(self) -> None:
+        receiver = threading.Thread(target=self.receive_responses, name="response-receiver")
+        receiver.start()
+        try:
+            self.send_batches()
+            self.responses_done.wait()
+            if self.receiver_error is not None:
+                raise self.receiver_error
+        except Exception as e:
+            if not self.closed:
+                self.receiver_error = e
+            raise
+        finally:
+            self.disconnect()
+            receiver.join()
 
     def send_batches(self) -> None:
         for batch in self.csv_reader:
             message_protocol.external.send_msg(self.server_socket, message_protocol.constants.ExternalCommand.CMD_BATCH, batch)
             # Esperar ACK del servidor
-            command, _ = message_protocol.external.recv_msg(self.server_socket)
-            if command != message_protocol.constants.ExternalCommand.CMD_ACK:
-                logging.error("Expected ACK command from server, but received a different command.")
-                break
+            self.wait_for_ack()
 
+        self.eof_sent.set()
         message_protocol.external.send_msg(self.server_socket, message_protocol.constants.ExternalCommand.CMD_EOF)
 
-        command, _ = message_protocol.external.recv_msg(self.server_socket)
-        if command != message_protocol.constants.ExternalCommand.CMD_ACK:
-            logging.error("Expected ACK command from server after EOF, but received a different command.")
+        self.wait_for_ack()
 
 def main() -> int:
     logging.basicConfig(level=logging.INFO)
@@ -76,9 +168,9 @@ def main() -> int:
 
     try:
         client.connect()
-        client.send_batches()
+        client.run()
     except socket.error:
-        if not client.closed:
+        if not client.closed or client.receiver_error is not None:
             logging.error("The connection with the server was lost")
             return 1
     except Exception as e:

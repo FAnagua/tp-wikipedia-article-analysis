@@ -3,6 +3,7 @@ import logging
 import socket
 import signal
 import multiprocessing
+from contextlib import ExitStack
 import message_handler
 from common import middleware, message_protocol
 
@@ -15,7 +16,9 @@ OUTPUT_QUEUE_QUERY_1_2 = os.environ["OUTPUT_QUEUE_QUERY_1_2"]
 OUTPUT_QUEUE_QUERY_3_4_5 = os.environ["OUTPUT_QUEUE_QUERY_3_4_5"]
 
 
-def handle_client_request(client_socket, message_handler_intence: message_handler.MessageHandler):
+# Un thread recibe las respuestas y con un lock escribe en el socket del cliente, ver si este modelo está ok
+
+def handle_client_request(client_socket, message_handler_intence: message_handler.MessageHandler, write_lock, client_dict):
     output_queue_query_1_2 = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, OUTPUT_QUEUE_QUERY_1_2)
     output_queue_query_3_4_5 = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, OUTPUT_QUEUE_QUERY_3_4_5)
 
@@ -30,77 +33,126 @@ def handle_client_request(client_socket, message_handler_intence: message_handle
                 output_queue_query_1_2.send(output_query_1_2)
                 output_queue_query_3_4_5.send(output_query_3_4_5)
 
-                message_protocol.external.send_msg(
-                    client_socket, message_protocol.constants.ExternalCommand.CMD_ACK
-                )
+                with write_lock:
+                    message_protocol.external.send_msg(
+                        client_socket, message_protocol.constants.ExternalCommand.CMD_ACK
+                    )
             elif command == message_protocol.constants.ExternalCommand.CMD_EOF:
                 serialized_message = message_handler_intence.serialize_eof_message(payload)
                 output_queue_query_1_2.send(serialized_message)
                 output_queue_query_3_4_5.send(serialized_message)
-                message_protocol.external.send_msg(
-                    client_socket, message_protocol.constants.ExternalCommand.CMD_ACK
-                )
+                with write_lock:
+                    message_protocol.external.send_msg(
+                        client_socket, message_protocol.constants.ExternalCommand.CMD_ACK
+                    )
                 return
     except socket.error:
-        logging.error("The connection with the server was lost")
-    except Exception as e:
-        logging.error(e)
+        logging.error("The connection with client %s was lost", message_handler_intence.client_id)
+        client_dict.pop(message_handler_intence.client_id, None)
+    except Exception:
+        logging.exception("Failed to process input for client %s", message_handler_intence.client_id)
+        client_dict.pop(message_handler_intence.client_id, None)
     finally:
         output_queue_query_1_2.close()
         output_queue_query_3_4_5.close()
 
-# def handle_client_response(client_dict):
-#     input_queue = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, INPUT_QUEUE)
+def handle_client_response(client_dict):
+    input_queue = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, INPUT_QUEUE)
 
-#     def _consume_result(message, ack, nack):
-#         client_index = 0
-#         try:
-#             for [message_handler_instance, client_socket] in client_dict:
-#                 deserialized_message = (
-#                     message_handler_instance.deserialize_result_message(message)
-#                 )
+    def _consume_result(message, ack, nack):
+        try:
+            command, payload = message_protocol.internal.deserialize(message)
+            logging.info(
+                "Respuesta recibida del MOM: command=%s payload=%s",
+                command, payload,
+            )
+            if command == message_protocol.constants.InternalCommand.CMD_RESULTS_QUERY_1:
+                client_id, results = payload
+                external_command = message_protocol.constants.ExternalCommand.CMD_RESULTS_QUERY_1
+                args = (results,)
+            elif command == message_protocol.constants.InternalCommand.CMD_END_Q1:
+                client_id, = payload
+                external_command = message_protocol.constants.ExternalCommand.CMD_END_Q1
+                args = ()
+            elif command == message_protocol.constants.InternalCommand.CMD_RESULTS_QUERY_2:
+                client_id, results = payload
+                external_command = message_protocol.constants.ExternalCommand.CMD_RESULTS_QUERY_2
+                logging.info("Forwarding results Q2 for client %s: %s", client_id, results)
+                args = (results,)
+            elif command == message_protocol.constants.InternalCommand.CMD_END_Q2:
+                client_id, = payload
+                external_command = message_protocol.constants.ExternalCommand.CMD_END_Q2
+                args = ()
 
-#                 if not deserialized_message:
-#                     client_index += 1
-#                     continue
+            else:
+                raise ValueError("Unsupported result command")
+            if not isinstance(client_id, str):
+                raise ValueError("Expected a string client_id")
+        except (ValueError, TypeError, KeyError, UnicodeError):
+            # El mensaje es invalido, se descarta
+            logging.exception("Discarding invalid result message")
+            ack()
+            return
 
-#                 message_protocol.external.send_msg(
-#                     client_socket,
-#                     message_protocol.external.MsgType.FRUIT_TOP,
-#                     deserialized_message,
-#                 )
-#                 message_protocol.external.recv_msg(client_socket)
-#                 break
-#             client_dict.pop(client_index)
-#             ack()
-#         except socket.error:
-#             logging.error("The connection with the server was lost")
-#             client_dict.pop(client_index)
-#             ack()
-#         except Exception as e:
-#             logging.error(e)
-#             nack()
-#             input_queue.stop_consuming()
+        connection = client_dict.get(client_id)
+        if connection is None:
+            logging.warning("Discarding result for disconnected client %s", client_id)
+            ack()
+            return
 
-#     input_queue.start_consuming(_consume_result)
-#     input_queue.close()
+        _, client_socket, write_lock = connection
+        try:
+            with write_lock:
+                message_protocol.external.send_msg(
+                    client_socket,
+                    external_command,
+                    *args,
+                )
+        except socket.error:
+            logging.exception("Could not send result to client %s", client_id)
+            client_dict.pop(client_id, None)
+            ack()
+        except Exception:
+            logging.exception("Failed to forward result for client %s", client_id)
+            nack()
+            input_queue.stop_consuming()
+        else:
+            ack()
+        finally:
+            client_socket.close()
+
+    try:
+        input_queue.start_consuming(_consume_result)
+    finally:
+        input_queue.close()
 
 
 def handle_sigterm(server_socket, client_dict, sigterm_received):
-    server_socket.shutdown(socket.SHUT_RDWR)
-    for [_, client_socket] in client_dict:
-        client_socket.shutdown(socket.SHUT_RDWR)
     sigterm_received.value = 1
+    try:
+        server_socket.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass
+    for _, client_socket, _ in client_dict.values():
+        try:
+            client_socket.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        finally:
+            client_socket.close()
 
 
 def main():
     logging.basicConfig(level=logging.INFO)
     
-    with multiprocessing.Manager() as manager:
+    with multiprocessing.Manager() as manager, ExitStack() as cleanup:
         client_dict = manager.dict()
         sigterm_received = manager.Value("c_short", 0)
         with multiprocessing.Pool(processes=os.process_cpu_count()) as processes_pool:
-            # processes_pool.apply_async(handle_client_response, (client_dict,))
+            response_process = multiprocessing.Process(target=handle_client_response, args=(client_dict,))
+            response_process.start()
+            cleanup.callback(response_process.join)
+            cleanup.callback(response_process.terminate)
 
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server_socket:
                 logging.info("Listening to connections")
@@ -119,10 +171,11 @@ def main():
 
                         logging.info("A new client has connected")
                         message_handler_instance = message_handler.MessageHandler()
-                        client_dict[message_handler_instance.client_id] = (message_handler_instance, client_socket)
+                        write_lock = manager.Lock()
+                        client_dict[message_handler_instance.client_id] = (message_handler_instance, client_socket, write_lock)
                         processes_pool.apply_async(
                             handle_client_request,
-                            (client_socket, message_handler_instance),
+                            (client_socket, message_handler_instance, write_lock, client_dict),
                         )
                     except socket.error:
                         if sigterm_received.value == 0:
