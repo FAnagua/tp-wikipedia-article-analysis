@@ -114,10 +114,10 @@ class Coordinator:
 
         local_count = int(self._get_local_count(client_id))
         publisher.send_to(
+            sender_key,
             message_protocol.internal.serialize_control_message(
                 [self.REPORT_COUNT, self.self_key, client_id, local_count]
             ),
-            routing_key=sender_key,
         )
 
     def _handle_report(self, fields):

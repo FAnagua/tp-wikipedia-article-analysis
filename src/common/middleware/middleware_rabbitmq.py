@@ -27,7 +27,7 @@ class ConnectionManager:
 
     def __init__(self, host):
         self.host = host
-        self.connection = pika.BlockingConnection(pika.ConnectionParameters(self.host))
+        self.connection = pika.BlockingConnection(pika.ConnectionParameters(self.host, heartbeat=0,))
         self.channel = self.connection.channel()
 
     def stop_consuming(self):
@@ -136,7 +136,7 @@ class MessageMiddlewareExchangeRabbitMQ(ConnectionManager, MessageMiddlewareExch
         for routing_key in self.routing_keys:
             self._publish(routing_key, message)
 
-    def send_to_routing_key(self, routing_key, message):
+    def send_to(self, routing_key, message):
         if routing_key not in self.routing_keys:
             raise MessageMiddlewareMessageError(f"Routing key '{routing_key}' is not registered.")
 
