@@ -8,7 +8,7 @@ class Config:
         self.OUTPUT_QUEUE_RESULTS = os.environ["OUTPUT_QUEUE_RESULTS"]
         #self.max_retries = int(os.getenv("MAX_RETRIES", 3))
         #int(os.getenv("TIMEOUT", 30))
-        self.DOWNLOADER_AMMOUNT = int(os.environ["DOWNLOADER_AMMOUNT"])
+        self.DOWNLOADER_AMOUNT = int(os.environ["DOWNLOADER_AMOUNT"])
         self.DOWNLOADER_PREFIX = os.environ["DOWNLOADER_PREFIX"]
         self.TIMEOUT = 30
         self.HEADERS = {

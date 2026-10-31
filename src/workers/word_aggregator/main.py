@@ -78,8 +78,13 @@ class WordsAggregator:
 
         message = [client_id, word_top]
         logging.info(f"Top {TOP_SIZE} words for client {client_id}: {word_top}")
+        
         self.output_queue.send(
-            message_protocol.internal.serialize_eof(message)
+            message_protocol.internal.serialize_results_query_4(message)
+        )
+        
+        self.output_queue.send(
+            message_protocol.internal.serialize_end_q4(client_id)
         )
 
     def process_data_messsage(self, message, ack, nack):

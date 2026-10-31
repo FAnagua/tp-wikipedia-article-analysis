@@ -121,6 +121,13 @@ class Client:
                     elif command == commands.CMD_END_Q2:
                         self.completed_queries.add(2)
                         logging.info("Query 2 finalizada")
+                    elif command == commands.CMD_RESULTS_QUERY_4:
+                        logging.info("Resultados Q4 recibidos: %s", len(payload))
+                        formated_payload = [{"word": word, "amount": amount} for word, amount in payload]
+                        csv_writer.write(4, formated_payload)
+                    elif command == commands.CMD_END_Q4:
+                        self.completed_queries.add(4)
+                        logging.info("Query 4 finalizada")
                     else:
                         raise ValueError(f"Unexpected response command: {command}")
                     if self.input_acked and len(self.completed_queries) == self.config.EXPECTED_QUERYS:
