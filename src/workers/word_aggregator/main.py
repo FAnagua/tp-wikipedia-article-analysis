@@ -2,6 +2,7 @@ import os
 import logging
 import bisect
 import signal
+import heapq
 
 from common import middleware, message_protocol
 from common.utils import word_item
@@ -25,8 +26,8 @@ class WordsAggregator:
             MOM_HOST, OUTPUT_QUEUE
         )
 
-        self.word_top_by_client: dict[str, list[word_item.WordItem]] = {}
         self.eofs_count_by_client: dict[str, int] = {}
+        self.word_counts_by_client: dict[str, dict[str, int]] = {}
 
         signal.signal(signal.SIGTERM, self._signal_handler)
         signal.signal(signal.SIGINT, self._signal_handler)
@@ -37,15 +38,16 @@ class WordsAggregator:
         except Exception as e:
             logging.error(f"Error occurred while stopping consumption: {e}")
 
-    def _process_data(self, client_id, words_batch):
+    def _process_data(self, client_id, words_batch):    
         logging.info("Processing data message")
-        if client_id not in self.word_top_by_client:
-            self.word_top_by_client[client_id] = []
 
-        client_top = self.word_top_by_client[client_id]
+        if client_id not in self.word_counts_by_client:
+            self.word_counts_by_client[client_id] = {}
+
+        client_counts = self.word_counts_by_client[client_id]
 
         for word, amount in words_batch:
-            self._insert_word_item(client_top, word, amount)
+            client_counts[word] = client_counts.get(word, 0) + amount
 
     def _insert_word_item(self, client_top, word, amount):
         for i in range(len(client_top)):
@@ -57,6 +59,7 @@ class WordsAggregator:
 
     def _process_eof(self, client_id):
         logging.info(f"Received EOF for client {client_id}")
+
         self.eofs_count_by_client[client_id] = (
             self.eofs_count_by_client.get(client_id, 0) + 1
         )
@@ -65,30 +68,30 @@ class WordsAggregator:
             return
 
         self.eofs_count_by_client.pop(client_id, None)
-        client_top = self.word_top_by_client.pop(client_id, [])
 
-        word_chunk = list(client_top[-TOP_SIZE:])
-        word_chunk.reverse()
-        word_top = list(
-            map(
-                lambda word_item: (word_item.word, word_item.amount),
-                word_chunk,
-            )
+        client_counts = self.word_counts_by_client.pop(client_id, {})
+
+        word_top = heapq.nlargest(
+            TOP_SIZE,
+            client_counts.items(),
+            key=lambda item: item[1]
         )
 
         message = [client_id, word_top]
-        logging.info(f"Top {TOP_SIZE} words for client {client_id}: {word_top}")
-        
+
+        logging.info(
+            f"Top {TOP_SIZE} words for client {client_id}: {word_top}"
+        )
+
         self.output_queue.send(
             message_protocol.internal.serialize_results_query_4(message)
         )
-        
+
         self.output_queue.send(
             message_protocol.internal.serialize_end_q4(client_id)
         )
 
     def process_data_messsage(self, message, ack, nack):
-        # logging.info(f"Received message for processing, {message}")
         cmd, payload = message_protocol.internal.deserialize(message)
 
         if cmd == message_protocol.constants.ExternalCommand.CMD_BATCH:
