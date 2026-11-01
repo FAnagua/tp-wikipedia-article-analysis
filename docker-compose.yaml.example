@@ -69,15 +69,15 @@ services:
     - GENERAL_FILTER_AMMOUNT=1
     - GENERAL_FILTER_PREFIX=general_filter
     - PYTHONUNBUFFERED=1
-  stopwords_filter:
+  stopwords_filter_0:
     build:
       context: ./src/
       dockerfile: workers/stopwords_filter/Dockerfile
-    container_name: stopwords_filter
+    container_name: stopwords_filter_0
     depends_on:
-      rabbitmq:
-        condition: service_healthy
+    - gateway
     environment:
+    - ID=0
     - MOM_HOST=rabbitmq
     - INPUT_QUEUE=input_queue_3_4_5
     - OUTPUT_QUEUE_QUERY_3=queue_query_3
@@ -98,4 +98,37 @@ services:
     - OUTPUT_QUEUE_RESULTS=results_queue
     - DOWNLOADER_AMMOUNT=1
     - DOWNLOADER_PREFIX=downloader
+    - PYTHONUNBUFFERED=1
+  word_map_0:
+    build:
+      context: ./src/
+      dockerfile: workers/word_map/Dockerfile
+    container_name: word_map_0
+    depends_on:
+    - gateway
+    environment:
+    - ID=0
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=queue_query_3
+    - MAP_AMOUNT=1
+    - MAP_PREFIX=word_map
+    - BATCH_SIZE=1000
+    - REDUCER_PREFIX=word_reducer
+    - REDUCER_AMOUNT=1
+    - PYTHONUNBUFFERED=1
+  word_reducer_0:
+    build:
+      context: ./src/
+      dockerfile: workers/word_reducer/Dockerfile
+    container_name: word_reducer_0
+    depends_on:
+    - gateway
+    environment:
+    - ID=0
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=queue_query_3
+    - OUTPUT_QUEUE=results_queue
+    - REDUCER_PREFIX=word_reducer
+    - REDUCER_AMOUNT=1
+    - MAP_AMOUNT=1
     - PYTHONUNBUFFERED=1
