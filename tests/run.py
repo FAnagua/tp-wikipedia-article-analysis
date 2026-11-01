@@ -7,6 +7,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 EXPECTED_DIR = ROOT / "tests" / "expected"
 OUTPUT_DIR = ROOT / "output"
+MAX_DETAILED_DIFFERENCES = 20
 
 
 def read_csv(path, columns=None):
@@ -52,10 +53,20 @@ def main():
             print(f"OK {expected_file.name}")
         else:
             print(f"ERROR {expected_file.name}")
-            for row, count in (expected - actual).items():
-                print(f"  Falta {count} vez/veces: {row}")
-            for row, count in (actual - expected).items():
-                print(f"  Sobra {count} vez/veces: {row}")
+            missing = expected - actual
+            extra = actual - expected
+            missing_count = sum(missing.values())
+            extra_count = sum(extra.values())
+            if missing_count + extra_count > MAX_DETAILED_DIFFERENCES:
+                unit = "palabra" if query_number in {"3", "4"} else "fila"
+                extra_unit = unit if extra_count == 1 else f"{unit}s"
+                missing_unit = unit if missing_count == 1 else f"{unit}s"
+                print(f"  Sobran {extra_count} {extra_unit} y faltan {missing_count} {missing_unit}")
+            else:
+                for row, count in missing.items():
+                    print(f"  Falta {count} vez/veces: {row}")
+                for row, count in extra.items():
+                    print(f"  Sobra {count} vez/veces: {row}")
             errors += 1
 
     return 1 if errors else 0

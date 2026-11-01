@@ -89,7 +89,10 @@ def calculate_queries(articles, stop_words):
         elif article["in_language"] == "fr":
             french_words.update(words)
     # El notebook no fija desempate. Usamos orden alfabético para repetir resultados.
-    query_3 = sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:TOP_SIZE]
+    query_3 = [
+        (word,)
+        for word, _ in sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:TOP_SIZE]
+    ]
     query_4 = [(word,) for word in sorted(english_words & french_words)]
 
     previous_counts = [
@@ -111,7 +114,7 @@ def calculate_queries(articles, stop_words):
     return [
         (["date_modified", "url"], query_1),
         (["name", "url", "image"], query_2),
-        (["word", "count"], query_3),
+        (["shared_word"], query_3),
         (["word"], query_4),
         (["url", "abstract_word_count"], query_5),
     ]
