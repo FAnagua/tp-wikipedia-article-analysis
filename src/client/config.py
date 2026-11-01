@@ -22,6 +22,10 @@ class Config:
                 "path": f"{self.OUTPUT_FILE_Q4}",
                 "fieldnames": ["word", "amount"],
             },
+            3: {
+                "path": f"{self.OUTPUT_FILE_Q3}",
+                "fieldnames": ["shared_word"],
+            },
         }
         self.SERVER_HOST = os.environ["SERVER_HOST"]
         self.SERVER_PORT = int(os.environ["SERVER_PORT"])

@@ -10,8 +10,10 @@ class ExternalCommand(IntEnum):
     CMD_END_Q1 = 0X05
     CMD_RESULTS_QUERY_2 = 0X06
     CMD_END_Q2 = 0X07
-    CMD_RESULTS_QUERY_4 = 0X09
-    CMD_END_Q4 = 0X0A
+    CMD_RESULTS_QUERY_4 = 0X0A
+    CMD_END_Q4 = 0X0B
+    CMD_RESULTS_QUERY_3 = 0X08
+    CMD_END_Q3 = 0X09
 
 class InternalCommand(IntEnum):
     CMD_BATCH= 0X01
