@@ -20,7 +20,7 @@ class WordReducer:
         self.sent_words = defaultdict(set)
 
     def _process_batch(self, client_id, batch):
-        logging.info(f"Processing batch for client_id: {client_id}, batch size: {len(batch)}")
+        #logging.info(f"Processing batch for client_id: {client_id}, batch size: {len(batch)}")
         shared_words = set()
 
         for word, language in batch:
