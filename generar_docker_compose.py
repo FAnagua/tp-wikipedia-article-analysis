@@ -146,39 +146,6 @@ def create_worker_downloader(worker_id, amount):
             "PYTHONUNBUFFERED=1",
         ],
     }
-#   word_map_0:
-#     build:
-#       context: ./src/
-#       dockerfile: workers/word_map/Dockerfile
-#     container_name: word_map_0
-#     depends_on:
-#     - gateway
-#     environment:
-#     - ID=0
-#     - MOM_HOST=rabbitmq
-#     - INPUT_QUEUE=queue_query_3
-#     - MAP_AMOUNT=1
-#     - MAP_PREFIX=word_map
-#     - BATCH_SIZE=1000
-#     - REDUCER_PREFIX=word_reducer
-#     - REDUCER_AMOUNT=1
-#     - PYTHONUNBUFFERED=1
-#   word_reducer_0:
-#     build:
-#       context: ./src/
-#       dockerfile: workers/word_reducer/Dockerfile
-#     container_name: word_reducer_0
-#     depends_on:
-#     - gateway
-#     environment:
-#     - ID=0
-#     - MOM_HOST=rabbitmq
-#     - INPUT_QUEUE=queue_query_3
-#     - OUTPUT_QUEUE=results_queue
-#     - REDUCER_PREFIX=word_reducer
-#     - REDUCER_AMOUNT=1
-#     - MAP_AMOUNT=1
-#     - PYTHONUNBUFFERED=1
 
 def create_worker_word_map(worker_id, word_map_amount, reducer_amount):
     return {
