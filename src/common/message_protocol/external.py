@@ -109,13 +109,10 @@ HANDLER_RECV = {
     constants.ExternalCommand.CMD_END_Q1: _recv_empty,
     constants.ExternalCommand.CMD_RESULTS_QUERY_2: _recv_batch_image_transactions,
     constants.ExternalCommand.CMD_END_Q2: _recv_empty,
-<<<<<<< HEAD
     constants.ExternalCommand.CMD_RESULTS_QUERY_4: _recv_batch_transactions,
     constants.ExternalCommand.CMD_END_Q4: _recv_empty,
-=======
     constants.ExternalCommand.CMD_RESULTS_QUERY_3: _recv_batch_transactions,
     constants.ExternalCommand.CMD_END_Q3: _recv_empty,
->>>>>>> main
 }
 
 def recv_msg(socket: socket.socket):
