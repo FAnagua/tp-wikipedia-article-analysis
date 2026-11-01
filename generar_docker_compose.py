@@ -147,11 +147,57 @@ def create_worker_downloader(worker_id, amount):
         ],
     }
 
+def create_worker_word_map(worker_id, word_map_amount, reducer_amount):
+    return {
+        "build": {
+            "context": "./src/",
+            "dockerfile": "workers/word_map/Dockerfile",
+        },
+        "container_name": f"word_map_{worker_id}",
+        "depends_on": [
+            "gateway",
+        ],
+        "environment": [
+            f"ID={worker_id}",
+            "MOM_HOST=rabbitmq",
+            "INPUT_QUEUE=queue_query_3",
+            f"MAP_AMOUNT={word_map_amount}",
+            "MAP_PREFIX=word_map",
+            f"BATCH_SIZE={BATCH_SIZE}",
+            "REDUCER_PREFIX=word_reducer",
+            f"REDUCER_AMOUNT={reducer_amount}",
+            "PYTHONUNBUFFERED=1",
+        ],
+    }
+
+def create_worker_word_reducer(worker_id, reducer_amount, map_amount):
+    return {
+        "build": {
+            "context": "./src/",
+            "dockerfile": "workers/word_reducer/Dockerfile",
+        },
+        "container_name": f"word_reducer_{worker_id}",
+        "depends_on": [
+            "gateway",
+        ],
+        "environment": [
+            f"ID={worker_id}",
+            "MOM_HOST=rabbitmq",
+            "OUTPUT_QUEUE=results_queue",
+            "REDUCER_PREFIX=word_reducer",
+            f"REDUCER_AMOUNT={reducer_amount}",
+            f"MAP_AMOUNT={map_amount}",
+            "PYTHONUNBUFFERED=1",
+        ],
+    }
+
 def generate_compose(
     clients,
     general_filter_workers,
     stopword_filter_workers,
-    downloader_workers  
+    downloader_workers,
+    word_map_amount,
+    word_reducer_amount
 ):
     services = {}
 
@@ -174,6 +220,14 @@ def generate_compose(
     # Downloader Workers
     for worker_id in range(downloader_workers):
         services[f"downloader_{worker_id}"] = create_worker_downloader(worker_id, downloader_workers)
+
+    # Word Map Workers
+    for worker_id in range(word_map_amount):
+        services[f"word_map_{worker_id}"] = create_worker_word_map(worker_id, word_map_amount, word_reducer_amount)
+
+    # Word Reducer Workers
+    for worker_id in range(word_reducer_amount):
+        services[f"word_reducer_{worker_id}"] = create_worker_word_reducer(worker_id, word_reducer_amount, word_map_amount)
 
     return {
         "services": services,
@@ -213,6 +267,20 @@ def parse_arguments():
         help="Cantidad de workers de downloader.",
     )
 
+    parser.add_argument(
+        "--word-maps",
+        type=int,
+        default=1,
+        help="Cantidad de workers de word_map.",
+    )
+
+    parser.add_argument(
+        "--word-reducers",
+        type=int,
+        default=1,
+        help="Cantidad de workers de word_reducer.",
+    )
+
     return parser.parse_args()
 
 
@@ -225,6 +293,10 @@ def validate_arguments(args):
         raise ValueError("--stopword-filters debe ser mayor a 0.")
     if args.downloaders <= 0:
         raise ValueError("--downloaders debe ser mayor a 0.")
+    if args.word_maps <= 0:
+        raise ValueError("--word-maps debe ser mayor a 0.")
+    if args.word_reducers <= 0:
+        raise ValueError("--word-reducers debe ser mayor a 0.")
 
 def main():
     args = parse_arguments()
@@ -240,6 +312,8 @@ def main():
         general_filter_workers=args.general_filters,
         stopword_filter_workers=args.stopwords_filters,
         downloader_workers=args.downloaders,
+        word_map_amount=args.word_maps,
+        word_reducer_amount=args.word_reducers
 
     )
 
