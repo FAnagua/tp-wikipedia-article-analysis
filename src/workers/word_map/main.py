@@ -52,7 +52,7 @@ class WordMap:
             self.batches[client_id][reducer_id] = []  # se limpia el batch despues de enviarlo al reducer
 
     def _process_batch(self,client_id ,batch):
-        logging.info(f"Processing batch for client_id: {client_id}, batch size: {len(batch)}")
+        #logging.info(f"Processing batch for client_id: {client_id}, batch size: {len(batch)}")
         for item in batch:
             language = item.get("in_language")
 
