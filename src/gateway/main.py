@@ -90,6 +90,7 @@ def handle_client_response(client_dict):
             elif command == message_protocol.constants.InternalCommand.CMD_END_Q4:
                 client_id, = payload
                 external_command = message_protocol.constants.ExternalCommand.CMD_END_Q4
+                args = ()
             elif command == message_protocol.constants.InternalCommand.CMD_RESULTS_QUERY_3:
                 client_id, results = payload
                 external_command = message_protocol.constants.ExternalCommand.CMD_RESULTS_QUERY_3

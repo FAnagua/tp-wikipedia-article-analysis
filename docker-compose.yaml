@@ -99,6 +99,54 @@ services:
     - DOWNLOADER_AMOUNT=1
     - DOWNLOADER_PREFIX=downloader
     - PYTHONUNBUFFERED=1
+  sum_0:
+    build:
+      context: ./src/
+      dockerfile: workers/repeated_word_sum/Dockerfile
+    container_name: sum_0
+    depends_on:
+    - gateway
+    environment:
+    - AGGREGATION_AMOUNT=1
+    - AGGREGATION_PREFIX=aggregation
+    - ID=0
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=queue_query_4
+    - SUM_AMOUNT=2
+    - SUM_PREFIX=sum
+    - PYTHONUNBUFFERED=1
+  sum_1:
+    build:
+      context: ./src/
+      dockerfile: workers/repeated_word_sum/Dockerfile
+    container_name: sum_1
+    depends_on:
+    - gateway
+    environment:
+    - AGGREGATION_AMOUNT=1
+    - AGGREGATION_PREFIX=aggregation
+    - ID=1
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=queue_query_4
+    - SUM_AMOUNT=2
+    - SUM_PREFIX=sum
+    - PYTHONUNBUFFERED=1
+  aggregation_0:
+    build:
+      context: ./src/
+      dockerfile: workers/word_aggregator/Dockerfile
+    container_name: aggregation_0
+    depends_on:
+    - gateway
+    environment:
+    - AGGREGATION_AMOUNT=1
+    - AGGREGATION_PREFIX=aggregation
+    - ID=0
+    - MOM_HOST=rabbitmq
+    - OUTPUT_QUEUE=results_queue
+    - SUM_AMOUNT=2
+    - TOP_SIZE=20
+    - PYTHONUNBUFFERED=1
   word_map_0:
     build:
       context: ./src/
