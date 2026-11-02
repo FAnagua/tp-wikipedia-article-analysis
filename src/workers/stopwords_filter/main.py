@@ -1,4 +1,3 @@
-import json
 import logging
 import os, re, nltk
 
@@ -16,6 +15,8 @@ OUTPUT_QUEUE_QUERY_5 = os.environ["OUTPUT_QUEUE_QUERY_5"]
 nltk.download('stopwords', quiet=True)
 stop_words_en = set(stopwords.words('english'))
 stop_words_fr = set(stopwords.words('french'))
+WORD_REGEX = r"\b\w+\b"
+NUMBER_REGEX = r"[+-]?((\d+\.?\d*)|(\.\d+))"
 
 
 class StopWordsFilter:
@@ -40,14 +41,11 @@ class StopWordsFilter:
 
         actual_stop_words = stop_words_en if in_language == "en" else stop_words_fr if in_language == "fr" else set()
 
-        text = text.lower()
-        text = re.sub(r'[^a-zA-Z\s]', '', text)
-        
-        words = text.split()
+        words = re.findall(WORD_REGEX, text.lower())
         unique_filtered_words = []
         seen = set()
         for w in words:
-            if w not in actual_stop_words and w not in seen:
+            if w not in actual_stop_words and not re.fullmatch(NUMBER_REGEX, w) and w not in seen:
                 seen.add(w)
                 unique_filtered_words.append(w)
                 
