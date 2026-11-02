@@ -1,4 +1,4 @@
-"""Genera query_1.csv ... query_5.csv siguiendo el notebook de referencia."""
+"""Genera query_1.csv ... query_5.csv según el enunciado del trabajo práctico."""
 import argparse
 import ast
 from collections import Counter
@@ -12,13 +12,17 @@ ROOT = Path(__file__).resolve().parent
 WORD_REGEX = r"\b\w+\b"
 NUMBER_REGEX = r"[+-]?((\d+\.?\d*)|(\.\d+))"
 TOP_SIZE = 20
+EMPTY_STOP_WORDS = frozenset()
 
 
 def load_stopwords():
     from nltk.corpus import stopwords
 
     try:
-        return set(stopwords.words("english")) | set(stopwords.words("french"))
+        return {
+            "en": set(stopwords.words("english")),
+            "fr": set(stopwords.words("french")),
+        }
     except LookupError:
         raise ValueError(
             "Faltan las stopwords. Descargalas con: python3 -m nltk.downloader stopwords"
@@ -59,6 +63,11 @@ def extract_words(abstract, stop_words):
     ]
 
 
+def extract_article_words(article, stop_words_by_language):
+    stop_words = stop_words_by_language.get(article["in_language"], EMPTY_STOP_WORDS)
+    return extract_words(article["abstract"], stop_words)
+
+
 def has_biography(sections):
     if not isinstance(sections, str) or not sections:
         return False
@@ -69,7 +78,7 @@ def has_biography(sections):
     )
 
 
-def calculate_queries(articles, stop_words):
+def calculate_queries(articles, stop_words_by_language):
     before = [a for a in articles if a["year"] is not None and a["year"] <= 2020]
     after = [a for a in articles if a["year"] is not None and a["year"] > 2020]
 
@@ -82,21 +91,18 @@ def calculate_queries(articles, stop_words):
     counts = Counter()
     english_words, french_words = set(), set()
     for article in articles:
-        words = set(extract_words(article["abstract"], stop_words))
-        counts.update(words)  # Una aparición por artículo, como en el notebook.
+        words = set(extract_article_words(article, stop_words_by_language))
+        counts.update(words)  # Una aparición por artículo.
         if article["in_language"] == "en":
             english_words.update(words)
         elif article["in_language"] == "fr":
             french_words.update(words)
+    query_3 = [(word,) for word in sorted(english_words & french_words)]
     # El notebook no fija desempate. Usamos orden alfabético para repetir resultados.
-    query_3 = [
-        (word,)
-        for word, _ in sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:TOP_SIZE]
-    ]
-    query_4 = [(word,) for word in sorted(english_words & french_words)]
+    query_4 = sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:TOP_SIZE]
 
     previous_counts = [
-        len(extract_words(a["abstract"], stop_words))
+        len(set(extract_article_words(a, stop_words_by_language)))
         for a in before if a["abstract"] is not None
     ]
     if not previous_counts:
@@ -107,7 +113,7 @@ def calculate_queries(articles, stop_words):
     average = sum(previous_counts) / len(previous_counts)
     query_5 = []
     for article in after:
-        count = len(extract_words(article["abstract"], stop_words))
+        count = len(set(extract_article_words(article, stop_words_by_language)))
         if count > average:
             query_5.append((article["url"], count))
 
@@ -115,7 +121,7 @@ def calculate_queries(articles, stop_words):
         (["date_modified", "url"], query_1),
         (["name", "url", "image"], query_2),
         (["shared_word"], query_3),
-        (["word"], query_4),
+        (["word", "count"], query_4),
         (["url", "abstract_word_count"], query_5),
     ]
 
