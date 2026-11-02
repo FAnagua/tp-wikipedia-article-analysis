@@ -18,6 +18,10 @@ class Config:
                 "path": f"{self.OUTPUT_FILE_Q2}",
                 "fieldnames": ["name", "url", "image_path"],
             },
+            4: {
+                "path": f"{self.OUTPUT_FILE_Q4}",
+                "fieldnames": ["word", "amount"],
+            },
             3: {
                 "path": f"{self.OUTPUT_FILE_Q3}",
                 "fieldnames": ["shared_word"],

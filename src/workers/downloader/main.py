@@ -62,11 +62,11 @@ class Downloader:
     def _process_eof(self, client_id, total_messages):
         logging.info(f"Received EOF for client {client_id}. Sending EOF to results queue.")
 
-        if self.config.DOWNLOADER_AMMOUNT == 1:
+        if self.config.DOWNLOADER_AMOUNT == 1:
             self.output_queue_results.send(
                 message_protocol.internal.serialize_end_q2(client_id)
             )
-        elif self.config.DOWNLOADER_AMMOUNT > 1:
+        elif self.config.DOWNLOADER_AMOUNT > 1:
             logging.warning("Q2 completion requires EOF coordination between general filters")
 
     def process_message(self, message, ack, nack):
