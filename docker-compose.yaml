@@ -179,3 +179,19 @@ services:
     - REDUCER_AMOUNT=1
     - MAP_AMOUNT=1
     - PYTHONUNBUFFERED=1
+  total_word_sum_0:
+    build:
+      context: ./src/
+      dockerfile: workers/total_word_sum/Dockerfile
+    container_name: total_word_sum_0
+    depends_on:
+    - gateway
+    environment:
+    - AVERAGE_JOIN_AMOUNT=1
+    - AVERAGE_JOIN_PREFIX=average_join
+    - ID=0
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=queue_query_5
+    - TOTAL_WORD_SUM_AMOUNT=1
+    - TOTAL_WORD_SUM_PREFIX=total_word_sum
+    - PYTHONUNBUFFERED=1

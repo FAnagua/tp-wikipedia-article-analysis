@@ -111,7 +111,7 @@ class WordsSum:
                         f"Error occurred while closing an output exchange: {e}"
                     )
 
-    def _on_final_eof(self, client_id):
+    def _on_final_eof(self, client_id, sender_id):
         self._send_results_to_aggregator(
             client_id, self.data_output_exchanges
         )

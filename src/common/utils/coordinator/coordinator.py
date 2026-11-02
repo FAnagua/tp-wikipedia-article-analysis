@@ -167,7 +167,7 @@ class Coordinator:
                 accumulated_total,
             )
 
-            return message_protocol.internal.serialize_control_message([self.FINAL_EOF, client_id])
+            return message_protocol.internal.serialize_control_message([self.FINAL_EOF, self.self_key, client_id])
 
         logging.warning(
             "Not all messages for %s have been processed: %s/%s. Retrying",
@@ -185,8 +185,8 @@ class Coordinator:
     def _handle_final(self, fields):
         """Procesa FINAL_EOF e invoca el callback para enviar los resultados.
         """
-        if len(fields) != 2:
-            raise _InvalidCoordinatorMessage("FINAL_EOF expects [type, client_id]")
-        _, client_id = fields
-        self._on_final(client_id)
+        if len(fields) != 3:
+            raise _InvalidCoordinatorMessage("FINAL_EOF expects [type, sender_id, client_id]")
+        _, sender_id, client_id = fields
+        self._on_final(client_id, sender_id)
 
