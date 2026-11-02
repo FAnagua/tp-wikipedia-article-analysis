@@ -121,7 +121,7 @@ def calculate_queries(articles, stop_words_by_language):
         (["date_modified", "url"], query_1),
         (["name", "url", "image"], query_2),
         (["shared_word"], query_3),
-        (["word", "count"], query_4),
+        (["word", "amount"], query_4),
         (["url", "abstract_word_count"], query_5),
     ]
 
