@@ -1,9 +1,11 @@
 import logging
 import json
+import threading
 
 from config import Config
 from common import middleware, message_protocol
-from common.utils import filter_common 
+from common.utils import filter_common
+from common.utils.coordinator import coordinator_b
 from datetime import datetime
 
 FIELDS_RES_QUERY_1 = {
@@ -30,6 +32,21 @@ class GeneralFilter:
         )
         self.output_queue_downloader = middleware.MessageMiddlewareQueueRabbitMQ(
             self.config.MOM_HOST, self.config.OUTPUT_QUEUE_DOWNLOADER
+        )
+        self.total_messages_processed_by_client = {}
+        self.total_messages_sent_to_downloader_by_client = {}
+
+        self.lock = threading.Lock()
+        
+        self.coordinator = coordinator_b.CoordinatorB(
+            self_key=self.config.SELF_KEY,
+            participant_keys=self.config.ALL_KEYS,
+            on_final=self._on_final,
+            mom_host=self.config.MOM_HOST,
+            name_exchange="general_filter_coordinator",
+            get_local_count_message_recv=self._get_local_count_message_recv,
+            get_local_count_message_send=self._get_local_count_message_send,
+            mode=coordinator_b.CoordinatorMode.QUERY_NEXT_STAGE
         )
 
     def _filter_date_modified_2020(self, batch):
@@ -101,22 +118,18 @@ class GeneralFilter:
                     [client_id, filtered_fields_query_2]
                 )
             )
+            self._sum_total_messages_sent_to_downloader(client_id)
 
     def _process_data(self, client_id, batch):
         filtered_2020 = self._filter_date_modified_2020(batch)
 
         self._send_res_query_1(client_id, filtered_2020)
         self._send_dowloader(client_id, filtered_2020)
+        self._sum_total_messages_processed(client_id)
 
     def _process_eof(self, client_id, total_messages):
         logging.info(f"Received EOF from client {client_id}. Total messages processed: {total_messages}")
-        if self.config.GENERAL_FILTER_AMOUNT == 1:
-            self.output_queue_results.send(message_protocol.internal.serialize_end_q1(client_id))
-            # En en lugar del 100 tendria q ver el total de mensajes enviados al downloader, pero como no hay un contador de mensajes enviados al downloader, lo dejo en 100
-            self.output_queue_downloader.send(message_protocol.internal.serialize_eof([client_id, 100]))
-        else:
-            logging.warning("Q1 completion requires EOF coordination between general filters")
-        
+        self.coordinator.begin(client_id, total_messages)
 
     def process_data_message(self, message, ack, nack):
         command, payload = message_protocol.internal.deserialize(message)
@@ -129,12 +142,33 @@ class GeneralFilter:
         
         ack()
 
+    def _sum_total_messages_processed(self, client_id):
+        with self.lock:
+            self.total_messages_processed_by_client[client_id] = self.total_messages_processed_by_client.get(client_id, 0) + 1
 
-        
+    def _sum_total_messages_sent_to_downloader(self, client_id):
+        with self.lock:
+            self.total_messages_sent_to_downloader_by_client[client_id] = self.total_messages_sent_to_downloader_by_client.get(client_id, 0) + 1
+
+    def _get_local_count_message_recv(self, client_id):
+        with self.lock:
+            return self.total_messages_processed_by_client.get(client_id, 0)
+
+    def _get_local_count_message_send(self, client_id):
+        with self.lock:
+            return self.total_messages_sent_to_downloader_by_client.get(client_id, 0)
+
+    def _on_final(self, client_id, total_messages_send):
+        self.output_queue_results.send(message_protocol.internal.serialize_end_q1(client_id))
+        logging.info(f"General Filter {self.config.ID}: Final coordination for client {client_id}. Total messages sent to downloader: {total_messages_send}")
+        self.output_queue_downloader.send(message_protocol.internal.serialize_eof([client_id, total_messages_send]))
 
     def start(self):
         logging.info(f"General Filter {self.config.ID} started")
+        thread_coordination = threading.Thread(target=self.coordinator.start_consuming)
+        thread_coordination.start()
         self.input_queue_query_1_2.start_consuming(self.process_data_message)
+        thread_coordination.join()
 
 def main() -> int:
     logging.basicConfig(level=logging.INFO)
