@@ -29,7 +29,6 @@ def create_rabbitmq():
         ],
     }
 
-
 def create_gateway():
     return {
         "build": {
@@ -52,7 +51,6 @@ def create_gateway():
             "SERVER_PORT=9090",
         ],
     }
-
 
 def create_client(client_id):
     return {
@@ -99,7 +97,7 @@ def create_worker_general_filter(worker_id, amount):
             "INPUT_QUEUE_QUERY_1_2=input_queue_1_2",
             "OUTPUT_QUEUE_RESULTS=results_queue",
             "OUTPUT_QUEUE_DOWNLOADER=input_queue_downloader",
-            f"GENERAL_FILTER_AMMOUNT={amount}",
+            f"GENERAL_FILTER_AMOUNT={amount}",
             "GENERAL_FILTER_PREFIX=general_filter",
             "PYTHONUNBUFFERED=1",
         ],
@@ -141,7 +139,7 @@ def create_worker_downloader(worker_id, amount):
             "MOM_HOST=rabbitmq",
             "INPUT_QUEUE_DOWNLOADER=input_queue_downloader",
             "OUTPUT_QUEUE_RESULTS=results_queue",
-            f"DOWNLOADER_AMMOUNT={amount}",
+            f"DOWNLOADER_AMOUNT={amount}",
             "DOWNLOADER_PREFIX=downloader",
             "PYTHONUNBUFFERED=1",
         ],
@@ -191,11 +189,57 @@ def create_worker_word_reducer(worker_id, reducer_amount, map_amount):
         ],
     }
 
+def create_sum(sum_id, sum_amount, agg_amount):
+    return {
+        "build": {
+            "context": "./src/",
+            "dockerfile": "workers/repeated_word_sum/Dockerfile",
+        },
+        "container_name": f"sum_{sum_id}",
+        "depends_on": [
+            "gateway",
+        ],
+        "environment": [
+            f"AGGREGATION_AMOUNT={agg_amount}",
+            "AGGREGATION_PREFIX=aggregation",
+            f"ID={sum_id}",
+            "MOM_HOST=rabbitmq",
+            "INPUT_QUEUE=queue_query_4",
+            f"SUM_AMOUNT={sum_amount}",
+            "SUM_PREFIX=sum",
+            "PYTHONUNBUFFERED=1",
+        ],
+    }
+
+def create_agg(agg_id, sum_amount, agg_amount):
+    return {
+        "build": {
+            "context": "./src/",
+            "dockerfile": "workers/word_aggregator/Dockerfile",
+        },
+        "container_name": f"aggregation_{agg_id}",
+        "depends_on": [
+            "gateway",
+        ],
+        "environment": [
+            f"AGGREGATION_AMOUNT={agg_amount}",
+            "AGGREGATION_PREFIX=aggregation",
+            f"ID={agg_id}",
+            "MOM_HOST=rabbitmq",
+            "OUTPUT_QUEUE=results_queue",
+            f"SUM_AMOUNT={sum_amount}",
+            "TOP_SIZE=20",
+            "PYTHONUNBUFFERED=1",
+        ],
+    }
+
 def generate_compose(
     clients,
     general_filter_workers,
     stopword_filter_workers,
     downloader_workers,
+    sum_amount,
+    agg_amount,
     word_map_amount,
     word_reducer_amount
 ):
@@ -221,6 +265,12 @@ def generate_compose(
     for worker_id in range(downloader_workers):
         services[f"downloader_{worker_id}"] = create_worker_downloader(worker_id, downloader_workers)
 
+    for sum_id in range(sum_amount):
+        services[f"sum_{sum_id}"] = create_sum(sum_id, sum_amount, agg_amount)
+
+    for agg_id in range(agg_amount):
+        services[f"aggregation_{agg_id}"] = create_agg(agg_id, sum_amount, agg_amount)
+    
     # Word Map Workers
     for worker_id in range(word_map_amount):
         services[f"word_map_{worker_id}"] = create_worker_word_map(worker_id, word_map_amount, word_reducer_amount)
@@ -281,6 +331,20 @@ def parse_arguments():
         help="Cantidad de workers de word_reducer.",
     )
 
+    parser.add_argument(
+        "--sums",
+        type=int,
+        default=1,
+        help="Cantidad de sums para query 4.",
+    )
+
+    parser.add_argument(
+        "--aggs",
+        type=int,
+        default=1,
+        help="Cantidad de Aggregators para query 4.",
+    )
+
     return parser.parse_args()
 
 
@@ -293,6 +357,10 @@ def validate_arguments(args):
         raise ValueError("--stopword-filters debe ser mayor a 0.")
     if args.downloaders <= 0:
         raise ValueError("--downloaders debe ser mayor a 0.")
+    if args.sums <= 0:
+        raise ValueError("--sums debe ser mayor a 0.")
+    if args.aggs <= 0:
+        raise ValueError("--aggs debe ser mayor a 0.")
     if args.word_maps <= 0:
         raise ValueError("--word-maps debe ser mayor a 0.")
     if args.word_reducers <= 0:
@@ -312,9 +380,10 @@ def main():
         general_filter_workers=args.general_filters,
         stopword_filter_workers=args.stopwords_filters,
         downloader_workers=args.downloaders,
+        sum_amount=args.sums,
+        agg_amount=args.aggs,
         word_map_amount=args.word_maps,
         word_reducer_amount=args.word_reducers
-
     )
 
     output_file = Path("docker-compose.yaml")

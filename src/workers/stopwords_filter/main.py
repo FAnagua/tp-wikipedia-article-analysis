@@ -87,6 +87,7 @@ class StopWordsFilter:
             self.output_queue_q3.send(message_protocol.internal.serialize_eof([client_id, total_batches]))
             self.output_queue_q4.send(message_protocol.internal.serialize_eof([client_id, total_batches]))
             self.output_queue_q5.send(message_protocol.internal.serialize_eof([client_id, total_batches]))
+            logging.info("EoF procesado y distribuido a las colas de las queries 3, 4 y 5 con éxito.")
                 
         except Exception as e:
             logging.error(f"Error procesando el EOF: {e}")
@@ -101,9 +102,11 @@ class StopWordsFilter:
         ack()
 
     def start(self):
+        logging.info("Starting StopWordsFilter worker...")
         self.input_queue.start_consuming(self.process_data_messsage)
 
 def main():
+    logging.basicConfig(level=logging.INFO)
     stopwords_filter = StopWordsFilter()
     stopwords_filter.start()
     return 0
