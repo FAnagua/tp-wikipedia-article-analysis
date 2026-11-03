@@ -1,10 +1,11 @@
 import logging
 import requests
 import time
+import threading
 
 from config import Config
 from common import middleware, message_protocol
-
+from common.utils.coordinator import coordinator_b
 class Downloader:
     def __init__(self):
         self.config = Config()
@@ -14,7 +15,17 @@ class Downloader:
         self.output_queue_results = middleware.MessageMiddlewareQueueRabbitMQ(
             self.config.MOM_HOST, self.config.OUTPUT_QUEUE_RESULTS
         )
-
+        self.total_messages_processed_by_client = {}
+        self.coordinator = coordinator_b.CoordinatorB(
+            self_key=self.config.SELF_KEY,
+            participant_keys=self.config.ALL_KEYS,
+            on_final=self._on_final,
+            mom_host=self.config.MOM_HOST,
+            name_exchange="downloader_coordinator",
+            get_local_count_message_recv=self._get_local_count_message_recv,
+            get_local_count_message_send=None,
+            mode=coordinator_b.CoordinatorMode.FINAL_EOF
+        )
 
     def _download(self, url):
         if not url:
@@ -58,16 +69,12 @@ class Downloader:
             self.output_queue_results.send(
                 message_protocol.internal.serialize_results_query_2(client_id, [item])
             )
+        self._sum_total_messages_processed(client_id)
 
     def _process_eof(self, client_id, total_messages):
         logging.info(f"Received EOF for client {client_id}. Sending EOF to results queue.")
 
-        if self.config.DOWNLOADER_AMOUNT == 1:
-            self.output_queue_results.send(
-                message_protocol.internal.serialize_end_q2(client_id)
-            )
-        elif self.config.DOWNLOADER_AMOUNT > 1:
-            logging.warning("Q2 completion requires EOF coordination between general filters")
+        self.coordinator.begin(client_id, total_messages)
 
     def process_message(self, message, ack, nack):
         cmd, payload = message_protocol.internal.deserialize(message)
@@ -79,10 +86,25 @@ class Downloader:
             self._process_eof(*payload)
 
         ack()
+    
+    def _sum_total_messages_processed(self, client_id):
+        with threading.Lock():
+            self.total_messages_processed_by_client[client_id] = self.total_messages_processed_by_client.get(client_id, 0) + 1
+
+    def _get_local_count_message_recv(self, client_id):
+        with threading.Lock():
+            return self.total_messages_processed_by_client.get(client_id, 0)
+
+    def _on_final(self, client_id):
+        self.output_queue_results.send(message_protocol.internal.serialize_end_q2(client_id))
+        logging.info(f"Downloader {self.config.ID}: Final coordination for client {client_id}. Sent END Q2 to results queue.")
 
     def start(self):
+        logging.info(f"Downloader {self.config.ID} started")
+        thread_coordinator = threading.Thread(target=self.coordinator.start_consuming)
+        thread_coordinator.start()
         self.input_queue_downloader.start_consuming(self.process_message)
-        pass
+        thread_coordinator.join()
 
 
 
