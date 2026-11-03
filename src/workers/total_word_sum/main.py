@@ -27,7 +27,6 @@ def get_average_join_index(client_id: str, total_average_joins: int):
 
 class TotalWordSum:
     def __init__(self):
-        # self.words_dict_by_client: dict[str, dict[str, word_item.WordItem]] = {}
         self.msg_count_by_client: dict[str, int] = {}
         self.lock = threading.Lock()
 
@@ -42,76 +41,21 @@ class TotalWordSum:
             on_final=self._on_final_eof,
         )
 
-    # def _process_data(self, client_id, batch):
-    #     with self.lock:
-    #         if client_id not in self.words_dict_by_client:
-    #             self.words_dict_by_client[client_id] = {}
-    #             self.msg_count_by_client[client_id] = 0
-
-    #         client_dict = self.words_dict_by_client[client_id]
-
-    #         for abstract in batch: 
-    #             for word in abstract.get('abstract', '').split():
-    #                 client_dict[word] = client_dict.get(
-    #                     word, word_item.WordItem(word, 0)
-    #                 ) + word_item.WordItem(word, 1)
-
-    #         self.msg_count_by_client[client_id] += 1
-
-    # REVISION def _process_data(self, client_id, batch):
-    #     words = {}
-
-    #     for abstract in batch:
-    #         for word in abstract.get("abstract", "").split():
-    #             words[word] = words.get(word, 0) + 1
-
-    #     results = [
-    #         [word, amount]
-    #         for word, amount in words.items()
-    #     ]
-
-    #     join_index = get_average_join_index(client_id, AVERAGE_JOIN_AMOUNT)
-    #     join_exchange = self.data_output_exchanges[join_index]
-
-    #     join_exchange.send(
-    #         message_protocol.internal.serialize_batch(
-    #             [client_id, results]
-    #         )
-    #     )
-
-    #     with self.lock:
-    #         self.msg_count_by_client[client_id] = (
-    #             self.msg_count_by_client.get(client_id, 0) + 1
-    #         )
-
     def _process_data(self, client_id, batch):
-        words_2020 = {}
-        words_2021 = {}
+        word_counts_2020 = []
+        word_counts_2021 = []
 
         for row in batch:
             date_modified = datetime.strptime(
                 row.get("date_modified"), "%Y-%m-%d %H:%M:%S"
             )
 
-            year = date_modified.year
+            word_count = len(row.get("abstract", "").split())
 
-            if year <= 2020:
-                target = words_2020
-            elif year >= 2021:
-                target = words_2021
-
-            for word in row.get("abstract", "").split():
-                target[word] = target.get(word, 0) + 1
-
-        results_2020 = [
-            [word, amount]
-            for word, amount in words_2020.items()
-        ]
-
-        results_2021 = [
-            [word, amount]
-            for word, amount in words_2021.items()
-        ]
+            if date_modified.year <= 2020:
+                word_counts_2020.append(word_count)
+            else:
+                word_counts_2021.append(word_count)
 
         join_index = get_average_join_index(
             client_id, AVERAGE_JOIN_AMOUNT
@@ -121,15 +65,16 @@ class TotalWordSum:
 
         join_exchange.send(
             message_protocol.internal.serialize_batch(
-                [client_id, results_2020]
+                [client_id, word_counts_2020 if word_counts_2020 else None]
             )
         )
 
-        join_exchange.send(
-            message_protocol.internal.serialize_batch(
-                [client_id, results_2021]
-            )
-        )
+        # por ahora no
+        # join_exchange.send(
+        #     message_protocol.internal.serialize_batch(
+        #         [client_id, word_counts_2021 if word_counts_2021 else None]
+        #     )
+        # )
 
         with self.lock:
             self.msg_count_by_client[client_id] = (
@@ -189,11 +134,6 @@ class TotalWordSum:
                         f"Error occurred while closing an output exchange: {e}"
                     )
 
-    # def _on_final_eof(self, client_id):
-    #     self._send_results_to_aggregator(
-    #         client_id, self.data_output_exchanges
-    #     )
-
     def _on_final_eof(self, client_id, sender_id):
         if sender_id != MY_KEY:
             return
@@ -215,58 +155,9 @@ class TotalWordSum:
         with self.lock:
             self.msg_count_by_client.pop(client_id, None)
 
-    # def _send_results_to_aggregator(
-    #     self, client_id, data_output_exchanges
-    # ):
-    #     with self.lock:
-    #         client_dict = self.words_dict_by_client.pop(client_id, {})
-    #         self.msg_count_by_client.pop(client_id, None)
-
-    #     agg_index = get_average_join_index(client_id, AVERAGE_JOIN_AMOUNT)
-    #     aggregator = data_output_exchanges[agg_index]
-    #     logging.info(
-    #         f"Sending accumulated totals for client {client_id} to Aggregator {agg_index}"
-    #     )
-
-    #     batch = []
-    #     batch_size = 1000
-
-    #     for final_word_item in client_dict.values():
-    #         batch.append([
-    #             final_word_item.word,
-    #             final_word_item.amount,
-    #         ])
-
-    #         if len(batch) == batch_size:
-    #             aggregator.send(
-    #                 message_protocol.internal.serialize_batch([client_id, batch])
-    #             )
-
-    #             logging.info(
-    #                 "Sent batch of %s words to Aggregator %s for client %s",
-    #                 len(batch),
-    #                 agg_index,
-    #                 client_id,
-    #             )
-
-    #             batch = []
-
-    #     if batch:
-    #         aggregator.send(
-    #             message_protocol.internal.serialize_batch([client_id, batch])
-    #         )
-
-    #     logging.info("Broadcasting EOF message")
-
-    #     for data_output_exchange in data_output_exchanges:
-    #         data_output_exchange.send(
-    #             message_protocol.internal.serialize_eof([client_id])
-    #         )
-
     def process_data_messsage(
         self, message, ack, nack, sum_control_publisher
     ):
-        logging.info(f"Received message for processing, {message}")
         cmd, payload = message_protocol.internal.deserialize(message)
 
         if cmd == message_protocol.constants.ExternalCommand.CMD_BATCH:

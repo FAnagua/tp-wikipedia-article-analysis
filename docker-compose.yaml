@@ -194,4 +194,20 @@ services:
     - INPUT_QUEUE=queue_query_5
     - TOTAL_WORD_SUM_AMOUNT=1
     - TOTAL_WORD_SUM_PREFIX=total_word_sum
+    - PYTHONUNBUFFERED=
+  average_join_0:
+    build:
+      context: ./src/
+      dockerfile: workers/average_join/Dockerfile
+    container_name: average_join_0
+    depends_on:
+    - gateway
+    environment:
+    - AVERAGE_JOIN_AMOUNT=1
+    - AVERAGE_JOIN_PREFIX=average_join
+    - ID=0
+    - MOM_HOST=rabbitmq
+    - OUTPUT_QUEUE=results_queue
+    - TOTAL_WORD_SUM_AMOUNT=1
+    - TOTAL_WORD_SUM_PREFIX=total_word_sum
     - PYTHONUNBUFFERED=1
