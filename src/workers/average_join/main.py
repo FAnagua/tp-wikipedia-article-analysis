@@ -90,6 +90,12 @@ class AverageJoin:
 
         logging.info("Client %s - Average words per abstract (<= 2020): %.2f", client_id, average)
 
+        self.output_queue.send(
+            message_protocol.internal.serialize_eof(
+                [client_id, average, expected]
+            )
+        )
+
         self.received_batches_by_client.pop(client_id, None)
         self.expected_batches_by_client.pop(client_id, None)
 

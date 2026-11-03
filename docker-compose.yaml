@@ -192,6 +192,7 @@ services:
     - ID=0
     - MOM_HOST=rabbitmq
     - INPUT_QUEUE=queue_query_5
+    - OUTPUT_QUEUE_2021=input_queue_average_filter
     - TOTAL_WORD_SUM_AMOUNT=1
     - TOTAL_WORD_SUM_PREFIX=total_word_sum
     - PYTHONUNBUFFERED=
@@ -207,6 +208,23 @@ services:
     - AVERAGE_JOIN_PREFIX=average_join
     - ID=0
     - MOM_HOST=rabbitmq
+    - OUTPUT_QUEUE=input_queue_average_filter
+    - TOTAL_WORD_SUM_AMOUNT=1
+    - TOTAL_WORD_SUM_PREFIX=total_word_sum
+    - PYTHONUNBUFFERED=1
+  average_filter_0:
+    build:
+      context: ./src/
+      dockerfile: workers/average_filter/Dockerfile
+    container_name: average_filter_0
+    depends_on:
+    - gateway
+    environment:
+    - AVERAGE_FILTER_AMOUNT=1
+    - AVERAGE_FILTER_PREFIX=average_filter
+    - ID=0
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=input_queue_average_filter
     - OUTPUT_QUEUE=results_queue
     - TOTAL_WORD_SUM_AMOUNT=1
     - TOTAL_WORD_SUM_PREFIX=total_word_sum

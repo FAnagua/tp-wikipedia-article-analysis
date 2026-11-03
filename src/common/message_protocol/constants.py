@@ -5,7 +5,6 @@ class ExternalCommand(IntEnum):
     CMD_BATCH= 0X01
     CMD_EOF = 0X02
     CMD_ACK= 0X03
-    # ACA TENDRIA QUE IR LOS COMANDOS DE CADA QUIERY EN RESPUETA, (VER LUEGO)
     CMD_RESULTS_QUERY_1 = 0X04
     CMD_END_Q1 = 0X05
     CMD_RESULTS_QUERY_2 = 0X06
@@ -14,6 +13,8 @@ class ExternalCommand(IntEnum):
     CMD_END_Q4 = 0X0B
     CMD_RESULTS_QUERY_3 = 0X08
     CMD_END_Q3 = 0X09
+    CMD_RESULTS_QUERY_5 = 0X0C
+    CMD_END_Q5 = 0X0D
 
 class InternalCommand(IntEnum):
     CMD_BATCH= 0X01
@@ -26,8 +27,5 @@ class InternalCommand(IntEnum):
     CMD_END_Q3 = 0X08
     CMD_RESULTS_QUERY_4 = 0X09
     CMD_END_Q4 = 0X0A
-    # CHECK_EOF_READINESS = 0X03
-    # CHECK_EOF_RESPONSE = 0X04
-    # CHECK_EOF_CONFIRM = 0X05
-    # PARCIAL_TOP = 0X06
-    # TOP = 0X07
+    CMD_RESULTS_QUERY_5 = 0X0B
+    CMD_END_Q5 = 0X0C

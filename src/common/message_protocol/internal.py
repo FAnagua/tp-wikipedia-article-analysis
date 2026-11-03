@@ -42,5 +42,11 @@ def serialize_end_q3(client_id):
 def serialize_end_q4(client_id):
     return json.dumps([constants.InternalCommand.CMD_END_Q4, [client_id]]).encode("utf-8")
 
+def serialize_results_query_5(message):
+    return json.dumps([constants.InternalCommand.CMD_RESULTS_QUERY_5, message]).encode("utf-8")
+
+def serialize_end_q5(client_id):
+    return json.dumps([constants.InternalCommand.CMD_END_Q5, [client_id]]).encode("utf-8")
+
 def deserialize(message):
     return json.loads(message.decode("utf-8"))

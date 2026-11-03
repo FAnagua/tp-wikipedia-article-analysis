@@ -15,11 +15,13 @@ INPUT_QUEUE = os.environ["INPUT_QUEUE"]
 TOTAL_WORD_SUM_AMOUNT = int(os.environ["TOTAL_WORD_SUM_AMOUNT"])
 TOTAL_WORD_SUM_PREFIX = os.environ["TOTAL_WORD_SUM_PREFIX"]
 TOTAL_WORD_SUM_CONTROL_EXCHANGE = "TOTAL_WORD_SUM_CONTROL_EXCHANGE"
-AVERAGE_JOIN_AMOUNT = int(os.environ["AVERAGE_JOIN_AMOUNT"])
-AVERAGE_JOIN_PREFIX = os.environ["AVERAGE_JOIN_PREFIX"]
 MY_KEY = f"{TOTAL_WORD_SUM_PREFIX}_{ID}"
 ALL_KEYS = [f"{TOTAL_WORD_SUM_PREFIX}_{i}" for i in range(TOTAL_WORD_SUM_AMOUNT)]
 
+AVERAGE_JOIN_AMOUNT = int(os.environ["AVERAGE_JOIN_AMOUNT"])
+AVERAGE_JOIN_PREFIX = os.environ["AVERAGE_JOIN_PREFIX"]
+
+OUTPUT_QUEUE_2021 = os.environ["OUTPUT_QUEUE_2021"]
 
 def get_average_join_index(client_id: str, total_average_joins: int):
     key = f"{client_id}".encode("utf-8")
@@ -41,6 +43,8 @@ class TotalWordSum:
             on_final=self._on_final_eof,
         )
 
+        self.output_queue_2021 = None
+
     def _process_data(self, client_id, batch):
         word_counts_2020 = []
         word_counts_2021 = []
@@ -55,7 +59,7 @@ class TotalWordSum:
             if date_modified.year <= 2020:
                 word_counts_2020.append(word_count)
             else:
-                word_counts_2021.append(word_count)
+                word_counts_2021.append((row.get("url"), word_count))
 
         join_index = get_average_join_index(
             client_id, AVERAGE_JOIN_AMOUNT
@@ -69,12 +73,11 @@ class TotalWordSum:
             )
         )
 
-        # por ahora no
-        # join_exchange.send(
-        #     message_protocol.internal.serialize_batch(
-        #         [client_id, word_counts_2021 if word_counts_2021 else None]
-        #     )
-        # )
+        self.output_queue_2021.send(
+            message_protocol.internal.serialize_batch(
+                [client_id, word_counts_2021 if word_counts_2021 else None]
+            )
+        )
 
         with self.lock:
             self.msg_count_by_client[client_id] = (
@@ -102,6 +105,10 @@ class TotalWordSum:
             )
             for i in range(AVERAGE_JOIN_AMOUNT)
         ]
+
+        self.output_queue_2021 = middleware.MessageMiddlewareQueueRabbitMQ(
+            MOM_HOST, OUTPUT_QUEUE_2021
+        )
 
         def on_control_message(message, ack, nack):
             logging.info("Received control message: %r", message)

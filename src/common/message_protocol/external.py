@@ -35,6 +35,15 @@ def _send_end_q2(socket: socket.socket):
     msg = external_serializer.serialize_uint32(constants.ExternalCommand.CMD_END_Q2)
     socket.sendall(msg)
 
+def _send_results_query_3(socket: socket.socket, results):
+    msg = external_serializer.serialize_uint32(constants.ExternalCommand.CMD_RESULTS_QUERY_3)
+    msg += external_serializer.serialize_batch(results)
+    socket.sendall(msg)
+
+def _send_end_q3(socket: socket.socket):
+    msg = external_serializer.serialize_uint32(constants.ExternalCommand.CMD_END_Q3)
+    socket.sendall(msg)
+
 def _send_results_query_4(socket: socket.socket, results):
     msg = external_serializer.serialize_uint32(constants.ExternalCommand.CMD_RESULTS_QUERY_4)
     msg += external_serializer.serialize_batch(results)
@@ -44,13 +53,13 @@ def _send_end_q4(socket: socket.socket):
     msg = external_serializer.serialize_uint32(constants.ExternalCommand.CMD_END_Q4)
     socket.sendall(msg)
 
-def _send_results_query_3(socket: socket.socket, results):
-    msg = external_serializer.serialize_uint32(constants.ExternalCommand.CMD_RESULTS_QUERY_3)
+def _send_results_query_5(socket: socket.socket, results):
+    msg = external_serializer.serialize_uint32(constants.ExternalCommand.CMD_RESULTS_QUERY_5)
     msg += external_serializer.serialize_batch(results)
     socket.sendall(msg)
 
-def _send_end_q3(socket: socket.socket):
-    msg = external_serializer.serialize_uint32(constants.ExternalCommand.CMD_END_Q3)
+def _send_end_q5(socket: socket.socket):
+    msg = external_serializer.serialize_uint32(constants.ExternalCommand.CMD_END_Q5)
     socket.sendall(msg)
 
 HANDLER_SEND = {
@@ -61,10 +70,12 @@ HANDLER_SEND = {
     constants.ExternalCommand.CMD_END_Q1: _send_end_q1,
     constants.ExternalCommand.CMD_RESULTS_QUERY_2: _send_results_query_2,
     constants.ExternalCommand.CMD_END_Q2: _send_end_q2,
-    constants.ExternalCommand.CMD_RESULTS_QUERY_4: _send_results_query_4,
-    constants.ExternalCommand.CMD_END_Q4: _send_end_q4,
     constants.ExternalCommand.CMD_RESULTS_QUERY_3: _send_results_query_3,
     constants.ExternalCommand.CMD_END_Q3: _send_end_q3,
+    constants.ExternalCommand.CMD_RESULTS_QUERY_4: _send_results_query_4,
+    constants.ExternalCommand.CMD_END_Q4: _send_end_q4,
+    constants.ExternalCommand.CMD_RESULTS_QUERY_5: _send_results_query_5,
+    constants.ExternalCommand.CMD_END_Q5: _send_end_q5,
 }
 
 def send_msg(socket: socket.socket, command: constants.ExternalCommand, *args):
@@ -109,10 +120,12 @@ HANDLER_RECV = {
     constants.ExternalCommand.CMD_END_Q1: _recv_empty,
     constants.ExternalCommand.CMD_RESULTS_QUERY_2: _recv_batch_image_transactions,
     constants.ExternalCommand.CMD_END_Q2: _recv_empty,
-    constants.ExternalCommand.CMD_RESULTS_QUERY_4: _recv_batch_transactions,
-    constants.ExternalCommand.CMD_END_Q4: _recv_empty,
     constants.ExternalCommand.CMD_RESULTS_QUERY_3: _recv_batch_transactions,
     constants.ExternalCommand.CMD_END_Q3: _recv_empty,
+    constants.ExternalCommand.CMD_RESULTS_QUERY_4: _recv_batch_transactions,
+    constants.ExternalCommand.CMD_END_Q4: _recv_empty,
+    constants.ExternalCommand.CMD_RESULTS_QUERY_5: _recv_batch_transactions,
+    constants.ExternalCommand.CMD_END_Q5: _recv_empty,
 }
 
 def recv_msg(socket: socket.socket):
