@@ -16,6 +16,8 @@ class Downloader:
             self.config.MOM_HOST, self.config.OUTPUT_QUEUE_RESULTS
         )
         self.total_messages_processed_by_client = {}
+        self.counter_lock = threading.Lock()
+
         self.coordinator = coordinator_b.CoordinatorB(
             self_key=self.config.SELF_KEY,
             participant_keys=self.config.ALL_KEYS,
@@ -89,11 +91,11 @@ class Downloader:
         ack()
     
     def _sum_total_messages_processed(self, client_id):
-        with threading.Lock():
+        with self.counter_lock:
             self.total_messages_processed_by_client[client_id] = self.total_messages_processed_by_client.get(client_id, 0) + 1
 
     def _get_local_count_message_recv(self, client_id):
-        with threading.Lock():
+        with self.counter_lock:
             return self.total_messages_processed_by_client.get(client_id, 0)
 
     def _release_resources(self, client_id):
