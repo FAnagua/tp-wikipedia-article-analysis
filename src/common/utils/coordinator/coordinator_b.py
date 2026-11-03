@@ -47,7 +47,7 @@ class CoordinatorB:
         self._data_lock = threading.Lock()
         self._publisher_lock = threading.Lock()
         self._expected_totals_by_client = {}
-        self._reports_by_client = {}
+        self._reports_recv_by_client = {}
         self._reports_send_by_client = {}
 
         self.control_publisher_exchange = middleware.MessageMiddlewareExchangeRabbitMQ(
@@ -115,27 +115,27 @@ class CoordinatorB:
             self.control_publisher_exchange.send_to(coodinator_id, message)
 
     def handle_report_count_recv(self, sender_id, client_id, count):
-        responses_client = self._reports_by_client.setdefault(client_id, {}) # creo que esto no necesita lock porque es un dict de dicts y cada cliente es independiente
+        responses_client = self._reports_recv_by_client.setdefault(client_id, {}) # creo que esto no necesita lock porque es un dict de dicts y cada cliente es independiente
         responses_client[sender_id] = count
-
+        retry = True
 
         if len(responses_client) < len(self.participant_keys):
             return
-        
+
         total_count = sum(responses_client.values())
         expected_total = self._expected_totals_by_client.get(client_id)
 
-        if total_count != expected_total:
-            retry = True
-        else:
+        self._reports_recv_by_client.pop(client_id, None)
+
+        if total_count == expected_total:
+            self._expected_totals_by_client.pop(client_id, None)
             retry = False
 
-            del self._expected_totals_by_client[client_id]
-            del self._reports_by_client[client_id]
-
         if retry:
+            logging.info(f"Retraying count coordination for client {client_id}. Total count {total_count} does not match expected total {expected_total}.")
             self.request_count_recv(client_id)
         else:
+            logging.info(f"Finished coordination for client {client_id}. Total count matches expected total.")
             self.on_count_confirmed(client_id)
 
     def handle_query_count_send(self, coodinator_id, client_id): # aca estoy seguro que voy a enviar todos los q envie y no me queda ninguno
@@ -157,7 +157,7 @@ class CoordinatorB:
         
         total_count = sum(responses_client.values())
 
-        del self._reports_send_by_client[client_id]
+        self._reports_send_by_client.pop(client_id, None)
 
         with self._publisher_lock:
             self.control_publisher_exchange.send_excluded(
