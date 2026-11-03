@@ -17,7 +17,8 @@ class CoordinatorB:
     REPORT_COUNT_RECV = 2
     QUERY_COUNT_SEND = 3
     REPORT_COUNT_SEND = 4
-    FINAL_EOF = 5
+    RELEASE_RESOURCES = 5
+    FINAL_EOF = 6
 
     def __init__(self, 
                  self_key, 
@@ -27,6 +28,7 @@ class CoordinatorB:
                  name_exchange,
                  get_local_count_message_recv, 
                  get_local_count_message_send,
+                 release_resources,
                  mode):
         keys = tuple(dict.fromkeys(participant_keys))
         if not keys:
@@ -38,6 +40,7 @@ class CoordinatorB:
         self.participant_keys = frozenset(keys)
         self._get_local_count_message_recv = get_local_count_message_recv
         self._get_local_count_message_send = get_local_count_message_send
+        self._release_resources = release_resources
         self._on_final = on_final
         self.mode = mode
 
@@ -97,6 +100,8 @@ class CoordinatorB:
             self.handle_report_count_send(*payload)
         elif cmd == self.FINAL_EOF:
             self._on_final(*payload)
+        elif cmd == self.RELEASE_RESOURCES:
+            self.handle_release_resources(*payload)
 
         ack()
 
@@ -154,7 +159,18 @@ class CoordinatorB:
 
         del self._reports_send_by_client[client_id]
 
+        with self._publisher_lock:
+            self.control_publisher_exchange.send_excluded(
+                [self.self_key],
+                message_protocol.internal.serialize_control_message(
+                    [self.RELEASE_RESOURCES, [client_id]]
+                )
+            )
+
         self._on_final(client_id, total_count)
+
+    def handle_release_resources(self, client_id):
+        self._release_resources(client_id)
 
     def on_count_confirmed(self, client_id):
 
@@ -182,4 +198,11 @@ class CoordinatorB:
             self.control_publisher_exchange.send(message)
 
     def send_final_eof(self, client_id):
+        with self._publisher_lock:
+            self.control_publisher_exchange.send_excluded(
+                [self.self_key],
+                message_protocol.internal.serialize_control_message(
+                    [self.RELEASE_RESOURCES, [client_id]]
+                )
+            )
         self._on_final(client_id)

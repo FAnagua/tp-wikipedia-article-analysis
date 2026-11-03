@@ -46,6 +46,7 @@ class GeneralFilter:
             name_exchange="general_filter_coordinator",
             get_local_count_message_recv=self._get_local_count_message_recv,
             get_local_count_message_send=self._get_local_count_message_send,
+            release_resources=self._release_resources,
             mode=coordinator_b.CoordinatorMode.QUERY_NEXT_STAGE
         )
 
@@ -158,7 +159,13 @@ class GeneralFilter:
         with self.lock:
             return self.total_messages_sent_to_downloader_by_client.get(client_id, 0)
 
+    def _release_resources(self, client_id):
+        logging.info(f"General Filter {self.config.ID}: Releasing resources for client {client_id}.")
+        self.total_messages_processed_by_client.pop(client_id, None)
+        self.total_messages_sent_to_downloader_by_client.pop(client_id, None)
+
     def _on_final(self, client_id, total_messages_send):
+        self._release_resources(client_id)
         self.output_queue_results.send(message_protocol.internal.serialize_end_q1(client_id))
         logging.info(f"General Filter {self.config.ID}: Final coordination for client {client_id}. Total messages sent to downloader: {total_messages_send}")
         self.output_queue_downloader.send(message_protocol.internal.serialize_eof([client_id, total_messages_send]))

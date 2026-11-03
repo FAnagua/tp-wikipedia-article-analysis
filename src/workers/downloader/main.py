@@ -24,6 +24,7 @@ class Downloader:
             name_exchange="downloader_coordinator",
             get_local_count_message_recv=self._get_local_count_message_recv,
             get_local_count_message_send=None,
+            release_resources=self._release_resources,
             mode=coordinator_b.CoordinatorMode.FINAL_EOF
         )
 
@@ -95,7 +96,12 @@ class Downloader:
         with threading.Lock():
             return self.total_messages_processed_by_client.get(client_id, 0)
 
+    def _release_resources(self, client_id):
+        logging.info(f"Downloader {self.config.ID}: Releasing resources for client {client_id}.")
+        self.total_messages_processed_by_client.pop(client_id, None)
+
     def _on_final(self, client_id):
+        self._release_resources(client_id)
         self.output_queue_results.send(message_protocol.internal.serialize_end_q2(client_id))
         logging.info(f"Downloader {self.config.ID}: Final coordination for client {client_id}. Sent END Q2 to results queue.")
 
