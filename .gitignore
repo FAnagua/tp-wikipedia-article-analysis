@@ -1,6 +1,7 @@
 # Carpeta de entrada
 input
 output
+tests/expected
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

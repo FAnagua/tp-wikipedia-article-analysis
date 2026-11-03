@@ -51,13 +51,22 @@ class WordReducer:
 
             self.sent_words[client_id].update(shared_words)
 
+    def _process_eof(self, client_id, total_messages):
+        logging.info(f"Received EOF from client {client_id}. Total messages processed: {total_messages}")
+        self.english_words.pop(client_id, None)
+        self.french_words.pop(client_id, None)
+        self.sent_words.pop(client_id, None)
+        self.output_queue.send(
+            message_protocol.internal.serialize_end_q3(client_id)
+        )
+
     def process_message(self, message, ack, nack):
         cmd, payload = message_protocol.internal.deserialize(message)
 
         if cmd == message_protocol.internal.constants.InternalCommand.CMD_BATCH:
             self._process_batch(*payload)
         elif cmd == message_protocol.internal.constants.InternalCommand.CMD_EOF:
-            logging.info("Received EOF signal.")
+            self._process_eof(*payload)
 
         ack()  
 

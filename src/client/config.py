@@ -31,4 +31,4 @@ class Config:
         self.SERVER_PORT = int(os.environ["SERVER_PORT"])
         self.BATCH_SIZE = int(os.environ["BATCH_SIZE"])
         #le pongo 1 en vez de 5 para ir probandolo
-        self.EXPECTED_QUERYS = int(os.environ.get("EXPECTED_QUERYS", "3"))
+        self.EXPECTED_QUERYS = int(os.environ.get("EXPECTED_QUERYS", "4"))

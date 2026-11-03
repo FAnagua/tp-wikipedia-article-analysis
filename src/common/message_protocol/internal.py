@@ -27,17 +27,14 @@ def serialize_results_query_2(client_id, results):
 def serialize_end_q2(client_id):
     return json.dumps([constants.InternalCommand.CMD_END_Q2, [client_id]]).encode("utf-8")
 
-def serialize_results_query_4(message):
-    return json.dumps([constants.InternalCommand.CMD_RESULTS_QUERY_4, message]).encode("utf-8")
-
 def serialize_results_query_3(message):
     return json.dumps([constants.InternalCommand.CMD_RESULTS_QUERY_3, message]).encode("utf-8")
 
 def serialize_end_q3(client_id):
     return json.dumps([constants.InternalCommand.CMD_END_Q3, [client_id]]).encode("utf-8")
 
-# def serialize_check_eof_readiness(message):
-#     return json.dumps([Command.CHECK_EOF_READINESS, message]).encode("utf-8")
+def serialize_results_query_4(message):
+    return json.dumps([constants.InternalCommand.CMD_RESULTS_QUERY_4, message]).encode("utf-8")
 
 def serialize_end_q4(client_id):
     return json.dumps([constants.InternalCommand.CMD_END_Q4, [client_id]]).encode("utf-8")
