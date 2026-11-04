@@ -227,6 +227,7 @@ services:
     - INPUT_QUEUE=input_queue_average_filter
     - OUTPUT_QUEUE=results_queue
     - PYTHONUNBUFFERED=1
+    - BATCH_SIZE=1000
   average_filter_1:
     build:
       context: ./src/
@@ -242,3 +243,4 @@ services:
     - INPUT_QUEUE=input_queue_average_filter
     - OUTPUT_QUEUE=results_queue
     - PYTHONUNBUFFERED=1
+    - BATCH_SIZE=1000

@@ -296,6 +296,7 @@ def create_average_filter(average_filter_id, average_filter_amount):
             "INPUT_QUEUE=input_queue_average_filter",
             "OUTPUT_QUEUE=results_queue",
             "PYTHONUNBUFFERED=1",
+            f"BATCH_SIZE={BATCH_SIZE}",
         ],
     }
 
