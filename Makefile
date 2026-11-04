@@ -19,3 +19,15 @@ logs:
 test:
 	python3 tests/run.py
 .PHONY: test
+
+serial:
+	python3 serial_execution.py
+.PHONY: serial
+
+switch:
+	@echo Escenarios de prueba:
+	@echo "1) Un cliente, una sola réplica de cada elemento"
+	@echo "2) Un cliente, 3 réplicas de cada elemento"
+	@read -p "Selecciona uno [1-2]: " option;	\
+	cp ./scenarios/$${option}.yaml docker-compose.yaml
+.PHONY: switch

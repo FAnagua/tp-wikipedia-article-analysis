@@ -491,9 +491,9 @@ def main():
         agg_amount=args.aggs,
         word_map_amount=args.word_maps,
         word_reducer_amount=args.word_reducers,
-        total_word_sums_amount=args.total_word_sums,
-        average_joins_amount=args.average_joins,
-        average_filters_amount=args.average_filters
+        total_word_sum_amount=args.total_word_sums,
+        average_join_amount=args.average_joins,
+        average_filter_amount=args.average_filters
     )
 
     output_file = Path("docker-compose.yaml")
