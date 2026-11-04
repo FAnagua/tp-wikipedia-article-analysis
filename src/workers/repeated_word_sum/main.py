@@ -157,17 +157,12 @@ class WordsSum:
                 message_protocol.internal.serialize_batch([client_id, batch])
             )
 
-        logging.info("Broadcasting EOF message")
-
-        for data_output_exchange in data_output_exchanges:
-            data_output_exchange.send(
-                message_protocol.internal.serialize_eof([client_id])
-            )
+        logging.info("Sending EOF message")
+        aggregator.send(message_protocol.internal.serialize_eof([client_id]))
 
     def process_data_messsage(
         self, message, ack, nack, sum_control_publisher
     ):
-        # logging.info(f"Received message for processing, {message}")
         cmd, payload = message_protocol.internal.deserialize(message)
 
         if cmd == message_protocol.constants.ExternalCommand.CMD_BATCH:
