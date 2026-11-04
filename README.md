@@ -48,7 +48,6 @@ Después de ejecutar el sistema y generar los CSV en `output/`, corré:
 make test
 ```
 
-El test compara cada `tests/expected/query_N.csv` con
-`output/output_qN_0.csv`. Ignora el orden de las filas, pero verifica cuántas
-veces aparece cada una. En Q2 compara solo `name` y `url`: no verifica la URL
-de la imagen esperada ni la columna `image_path` del cliente.
+El test compara el output de cada cliente con el expected obtenido de la ejecución serial. Marca
+como error cualquier resultado sobrante o faltante. Ignora el orden de las filas.
+En Q2 compara solo `name` y `url`, no verifica el contenido de la imagen, la URL ni la columna `image_path` del cliente.
