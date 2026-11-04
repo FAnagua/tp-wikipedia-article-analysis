@@ -1,0 +1,269 @@
+import os
+import logging
+import signal
+import threading
+import zlib
+
+from common import middleware, message_protocol
+from common.utils.coordinator import coordinator
+
+ID = int(os.environ["ID"])
+MOM_HOST = os.environ["MOM_HOST"]
+INPUT_QUEUE = os.environ["INPUT_QUEUE"]
+OUTPUT_QUEUE = os.environ["OUTPUT_QUEUE"]
+AVERAGE_FILTER_AMOUNT = int(os.environ["AVERAGE_FILTER_AMOUNT"])
+AVERAGE_FILTER_PREFIX = os.environ["AVERAGE_FILTER_PREFIX"]
+AVERAGE_FILTER_CONTROL_EXCHANGE = "AVERAGE_FILTER_CONTROL_EXCHANGE"
+MY_KEY = f"{AVERAGE_FILTER_PREFIX}_{ID}"
+ALL_KEYS = [f"{AVERAGE_FILTER_PREFIX}_{i}" for i in range(AVERAGE_FILTER_AMOUNT)]
+
+class AverageFilter:
+    def __init__(self):
+        self.msg_count_by_client: dict[str, int] = {}
+        self.lock = threading.Lock()
+
+        self.sum_control_consumer = None
+        self.data_output_exchanges = []
+        self.expected_batches_by_client = {}
+        
+        self.average_by_client = {}
+        self.pending_messages_by_client = {}
+
+        self.output_queue = middleware.MessageMiddlewareQueueRabbitMQ(
+            MOM_HOST, OUTPUT_QUEUE
+        )
+
+        self.coordinator = coordinator.Coordinator(
+            self_key=MY_KEY,
+            participant_keys=ALL_KEYS,
+            get_local_count=self._get_local_count,
+            on_final=self._on_final_eof,
+        )
+
+    def _process_data(self, client_id, batch):
+        print(f"Processing data for client {client_id} with batch size {len(batch)}")
+
+        with self.lock:
+            if client_id not in self.average_by_client:
+                    for message in batch:
+                        self.pending_messages_by_client.setdefault(client_id, []).append(message)
+            else:
+                average = self.average_by_client[client_id]
+
+                for message in batch:
+                    url, word_count = message
+                    if word_count > average:
+                        self.output_queue.send(
+                            message_protocol.internal.serialize_results_query_5(
+                                [client_id, [(url, word_count)]]
+                            )
+                        )
+            self.msg_count_by_client[client_id] = self.msg_count_by_client.get(client_id, 0) + 1
+
+    def _get_local_count(self, client_id):
+        with self.lock:
+            return self.msg_count_by_client.get(client_id, 0)
+
+    def _listen_control_messages(self):
+        self.sum_control_consumer = middleware.MessageMiddlewareExchangeRabbitMQ(
+            MOM_HOST, AVERAGE_FILTER_CONTROL_EXCHANGE, [MY_KEY]
+        )
+
+        sum_control_publisher = middleware.MessageMiddlewareExchangeRabbitMQ(
+            MOM_HOST, AVERAGE_FILTER_CONTROL_EXCHANGE, ALL_KEYS
+        )
+
+        def on_control_message(message, ack, nack):
+            logging.info("Received control message: %r", message)
+            
+            cmd, payload = message_protocol.internal.deserialize(message)
+
+            if cmd == message_protocol.constants.InternalCommand.CMD_AVERAGE:
+                client_id, average = payload
+                with self.lock:
+                    self.average_by_client[client_id] = average
+
+                logging.info("Average received for client %s: %.2f", client_id, average)
+
+                self.flush_messages(client_id)
+                
+            self.coordinator.handle_message(
+                message, ack, nack, sum_control_publisher
+            )
+
+        try:
+            self.sum_control_consumer.start_consuming(on_control_message)
+        finally:
+            try:
+                self.sum_control_consumer.close()
+            except Exception as e:
+                logging.error(
+                    f"Error occurred while closing sum control consumer: {e}"
+                )
+
+            try:
+                sum_control_publisher.close()
+            except Exception as e:
+                logging.error(
+                    f"Error occurred while closing sum control publisher: {e}"
+                )
+
+            for exchange in self.data_output_exchanges:
+                try:
+                    exchange.close()
+                except Exception as e:
+                    logging.error(
+                        f"Error occurred while closing an output exchange: {e}"
+                    )
+
+    def _on_final_eof(self, client_id, sender_id):
+        # liberar recursos
+        if sender_id != MY_KEY:
+            return
+        
+        logging.info("Final EOF received for client %s from sender %s", client_id, sender_id)
+
+        #LOCK
+        self.output_queue.send(
+            message_protocol.internal.serialize_end_q5(client_id)
+        )
+
+        # with self.lock:
+        #     total_batches = self.expected_batches_by_client.pop(client_id)
+        #     self.msg_count_by_client.pop(client_id, None)
+
+        # with self.lock:
+        #     self.msg_count_by_client.pop(client_id, None)
+
+    def flush_messages(self, client_id):
+        with self.lock:
+
+            average = self.average_by_client[client_id]
+
+            for message in self.pending_messages_by_client.get(client_id, []):
+                url, word_count = message
+                if word_count > average:
+                    self.output_queue.send(
+                        message_protocol.internal.serialize_results_query_5(
+                            [client_id, [(url, word_count)]]
+                        )
+                    )
+
+    def broadcast_average(self, client_id, average, sum_control_publisher: middleware.MessageMiddlewareExchangeRabbitMQ):
+        logging.info("Broadcasting average for client %s: %.2f", client_id, average)
+
+        sum_control_publisher.send_excluded(
+            [MY_KEY],
+            message_protocol.internal.serialize_average_broadcast(
+                [client_id, average]
+            )
+        )
+
+        self.flush_messages(client_id)
+
+    def process_data_messsage(
+        self, message, ack, nack, sum_control_publisher
+    ):
+        cmd, payload = message_protocol.internal.deserialize(message)
+
+        if cmd == message_protocol.constants.ExternalCommand.CMD_BATCH:
+            self._process_data(*payload)
+        elif cmd == message_protocol.constants.ExternalCommand.CMD_EOF:
+            client_id, average, total_batches = payload
+
+            with self.lock:
+                self.expected_batches_by_client[client_id] = total_batches
+                self.average_by_client[client_id] = average
+
+            logging.info("EOF received for %s. Expected total: %s", client_id, total_batches)
+
+            self.broadcast_average(client_id, average, sum_control_publisher)
+
+            self.coordinator.begin(
+                client_id,
+                total_batches,
+                sum_control_publisher,
+            )
+
+        ack()
+
+    def start(self):
+        logging.info("Starting AverageFilter worker...")
+        control_thread = threading.Thread(
+            target=self._listen_control_messages,
+            name="average-filter-control-consumer",
+        )
+        control_thread.start()
+
+        input_queue = middleware.MessageMiddlewareQueueRabbitMQ(
+            MOM_HOST, INPUT_QUEUE
+        )
+
+        main_sum_control_publisher = (
+            middleware.MessageMiddlewareExchangeRabbitMQ(
+                MOM_HOST,
+                AVERAGE_FILTER_CONTROL_EXCHANGE,
+                ALL_KEYS,
+            )
+        )
+
+        def _signal_handler(signum, frame):
+            try:
+                input_queue.stop_consuming()
+            except Exception as e:
+                logging.error(
+                    f"Error occurred while stopping input queue: {e}"
+                )
+
+            if self.sum_control_consumer:
+                try:
+                    self.sum_control_consumer.connection.add_callback_threadsafe(
+                        self.sum_control_consumer.stop_consuming
+                    )
+                except Exception as e:
+                    logging.error(
+                        f"Error occurred while stopping control consumer: {e}"
+                    )
+
+        signal.signal(signal.SIGTERM, _signal_handler)
+        signal.signal(signal.SIGINT, _signal_handler)
+
+        def on_data_message(message, ack, nack):
+            self.process_data_messsage(
+                message,
+                ack,
+                nack,
+                main_sum_control_publisher,
+            )
+
+        try:
+            input_queue.start_consuming(on_data_message)
+        finally:
+            if control_thread and control_thread.is_alive():
+                control_thread.join()
+
+            try:
+                input_queue.close()
+            except Exception as e:
+                logging.error(
+                    f"Error occurred while closing input queue: {e}"
+                )
+
+            try:
+                main_sum_control_publisher.close()
+            except Exception as e:
+                logging.error(
+                    f"Error occurred while closing main control publisher: {e}"
+                )
+
+
+def main():
+    logging.basicConfig(level=logging.INFO)
+    average_filter = AverageFilter()
+    average_filter.start()
+    return 0
+
+
+if __name__ == "__main__":
+    main()
+
