@@ -2,6 +2,7 @@ import logging
 import zlib
 import random
 import threading
+import signal
 
 from config import Config
 from common import message_protocol, middleware
@@ -130,13 +131,37 @@ class WordMap:
         self.input_queue.start_consuming(self.process_data)
         thread_coordination.join()
 
+    def handle_sigterm(self, signum, frame):
+        logging.info(f"Received SIGTERM for WordMap {self.config.ID}. Stopping...")
+        self.input_queue.stop_consuming()
+        self.coordinator.stop_consuming_threadsafe()
+        # logging.info(f"WordMap {self.config.ID} stopped.")
+
+    def close(self):
+        self.coordinator.close()
+        try:
+            self.input_queue.close()
+        except Exception as e:
+            logging.error(f"Error occurred while closing WordMap {self.config.ID}: {e}")
+
+        for exchange in self.data_ouput_exchange:
+            try:
+                exchange.close()
+            except Exception as e:
+                logging.error(f"Error occurred while closing data output exchange for WordMap {self.config.ID}: {e}")
+        
+        logging.info(f"WordMap {self.config.ID} closed all resources.")
+
 def main() -> int:
     logging.basicConfig(level=logging.INFO)
 
     word_map = WordMap()
+    signal.signal(signal.SIGTERM, word_map.handle_sigterm)
 
-    word_map.start()
-
+    try:
+        word_map.start()
+    finally:
+        word_map.close()
     return 0
 
 if __name__ == "__main__":

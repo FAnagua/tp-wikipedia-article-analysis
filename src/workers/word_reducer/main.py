@@ -1,5 +1,6 @@
 import logging
 import threading
+import signal
 
 from config import Config
 from common import middleware, message_protocol
@@ -112,12 +113,35 @@ class WordReducer:
         self.input_exchenge.start_consuming(self.process_message)
         thread_coordination.join()
 
+    def handle_sigterm(self, signum, frame):
+        logging.info(f"WordReducer {self.config.ID}: Received SIGTERM. Initiating graceful shutdown.")
+        self.input_exchenge.stop_consuming()
+        self.coordinator.stop_consuming_threadsafe()
+
+    def close(self):
+        self.coordinator.close()
+        try:
+            self.input_exchenge.close()
+        except Exception as e:
+            logging.error(f"Error occurred while closing input exchange: {e}")
+        
+        try:
+            self.output_queue.close()
+        except Exception as e:
+            logging.error(f"Error occurred while closing output queue: {e}")
+        
+        logging.info(f"WordReducer {self.config.ID}: Closed all resources.")
+
 def main():
     logging.basicConfig(level=logging.INFO)
 
     word_reducer = WordReducer()
+    signal.signal(signal.SIGTERM, word_reducer.handle_sigterm)
 
-    word_reducer.start()
+    try:
+        word_reducer.start()
+    finally:
+        word_reducer.close()
 
     return
 

@@ -1,6 +1,7 @@
 import logging
 import json
 import threading
+import signal
 
 from config import Config
 from common import middleware, message_protocol
@@ -177,12 +178,39 @@ class GeneralFilter:
         self.input_queue_query_1_2.start_consuming(self.process_data_message)
         thread_coordination.join()
 
+    def handle_sigterm(self, signum, frame):
+        logging.info(f"Received SIGTERM for general filter {self.config.ID}. Stopping...")
+        self.input_queue_query_1_2.stop_consuming()
+        self.coordinator.stop_consuming_threadsafe()
+
+        #logging.info(f"General Filter {self.config.ID} stopped.")
+
+    def close(self):
+        self.coordinator.close()
+        try:
+            self.input_queue_query_1_2.close()
+        except Exception as e:
+            logging.error(f"Error occurred while closing input queue: {e}")
+        try:
+            self.output_queue_results.close()
+        except Exception as e:
+            logging.error(f"Error occurred while closing output queue results: {e}")
+        try:
+            self.output_queue_downloader.close()
+        except Exception as e:
+            logging.error(f"Error occurred while closing output queue downloader: {e}")
+        logging.info(f"General Filter {self.config.ID} closed all resources.")
+
 def main() -> int:
     logging.basicConfig(level=logging.INFO)
 
     general_filter = GeneralFilter()
+    signal.signal(signal.SIGTERM, general_filter.handle_sigterm)
 
-    general_filter.start()
+    try:
+        general_filter.start()
+    finally:
+        general_filter.close()
 
     return 0
 
