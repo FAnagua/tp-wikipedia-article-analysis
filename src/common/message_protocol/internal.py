@@ -19,6 +19,9 @@ def serialize_end_q1(client_id):
 def serialize_control_message(message):
     return json.dumps(message).encode("utf-8")
 
+def serialize_average_broadcast(message):
+    return json.dumps([constants.InternalCommand.CMD_AVERAGE, message]).encode("utf-8")
+
 def serialize_results_query_2(client_id, results):
     for result in results:
         result["image"] = base64.b64encode(result["image"]).decode("ascii") #if result["image"] else None  # Encode the image content to base64
@@ -38,6 +41,12 @@ def serialize_results_query_4(message):
 
 def serialize_end_q4(client_id):
     return json.dumps([constants.InternalCommand.CMD_END_Q4, [client_id]]).encode("utf-8")
+
+def serialize_results_query_5(message):
+    return json.dumps([constants.InternalCommand.CMD_RESULTS_QUERY_5, message]).encode("utf-8")
+
+def serialize_end_q5(client_id):
+    return json.dumps([constants.InternalCommand.CMD_END_Q5, [client_id]]).encode("utf-8")
 
 def deserialize(message):
     return json.loads(message.decode("utf-8"))

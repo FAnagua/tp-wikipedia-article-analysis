@@ -233,6 +233,72 @@ def create_agg(agg_id, sum_amount, agg_amount):
         ],
     }
 
+def create_total_word_sum(total_word_sum_id, average_join_amount, total_word_sum_amount):
+    return {
+        "build": {
+            "context": "./src/",
+            "dockerfile": "workers/total_word_sum/Dockerfile",
+        },
+        "container_name": f"total_word_sum_{total_word_sum_id}",
+        "depends_on": [
+            "gateway",
+        ],
+        "environment": [
+            f"AVERAGE_JOIN_AMOUNT={average_join_amount}",
+            "AVERAGE_JOIN_PREFIX=average_join",
+            f"ID={total_word_sum_id}",
+            "MOM_HOST=rabbitmq",
+            "INPUT_QUEUE=queue_query_5",
+            "OUTPUT_QUEUE_2021=input_queue_average_filter",
+            f"TOTAL_WORD_SUM_AMOUNT={total_word_sum_amount}",
+            "TOTAL_WORD_SUM_PREFIX=total_word_sum",
+            "PYTHONUNBUFFERED=1",
+        ],
+    }
+
+def create_average_join(average_join_id, average_join_amount, total_word_sum_amount):
+    return {
+        "build": {
+            "context": "./src/",
+            "dockerfile": "workers/average_join/Dockerfile",
+        },
+        "container_name": f"average_join_{average_join_id}",
+        "depends_on": [
+            "gateway",
+        ],
+        "environment": [
+            f"AVERAGE_JOIN_AMOUNT={average_join_amount}",
+            "AVERAGE_JOIN_PREFIX=average_join",
+            f"ID={average_join_id}",
+            "MOM_HOST=rabbitmq",
+            "OUTPUT_QUEUE=input_queue_average_filter",
+            f"TOTAL_WORD_SUM_AMOUNT={total_word_sum_amount}",
+            "TOTAL_WORD_SUM_PREFIX=total_word_sum",
+            "PYTHONUNBUFFERED=1",
+        ],
+    }
+
+def create_average_filter(average_filter_id, average_filter_amount):
+    return {
+        "build": {
+            "context": "./src/",
+            "dockerfile": "workers/average_filter/Dockerfile",
+        },
+        "container_name": f"average_filter_{average_filter_id}",
+        "depends_on": [
+            "gateway",
+        ],
+        "environment": [
+            f"AVERAGE_FILTER_AMOUNT={average_filter_amount}",
+            "AVERAGE_FILTER_PREFIX=average_filter",
+            f"ID={average_filter_id}",
+            "MOM_HOST=rabbitmq",
+            "INPUT_QUEUE=input_queue_average_filter",
+            "OUTPUT_QUEUE=results_queue",
+            "PYTHONUNBUFFERED=1",
+        ],
+    }
+
 def generate_compose(
     clients,
     general_filter_workers,
@@ -241,7 +307,10 @@ def generate_compose(
     sum_amount,
     agg_amount,
     word_map_amount,
-    word_reducer_amount
+    word_reducer_amount,
+    total_word_sum_amount,
+    average_join_amount,
+    average_filter_amount
 ):
     services = {}
 
@@ -278,6 +347,18 @@ def generate_compose(
     # Word Reducer Workers
     for worker_id in range(word_reducer_amount):
         services[f"word_reducer_{worker_id}"] = create_worker_word_reducer(worker_id, word_reducer_amount, word_map_amount)
+
+    # Total word sum
+    for total_word_sum_id in range(total_word_sum_amount):
+        services[f"total_word_sum_{total_word_sum_id}"] = create_total_word_sum(total_word_sum_id, average_join_amount, total_word_sum_amount)
+
+    # Average join
+    for average_join_id in range(average_join_amount):
+        services[f"average_join_{average_join_id}"] = create_average_join(average_join_id, average_join_amount, total_word_sum_amount)
+
+    # Average filter
+    for average_filter_id in range(average_filter_amount):
+        services[f"average_filter_{average_filter_id}"] = create_average_filter(average_filter_id, average_filter_amount)
 
     return {
         "services": services,
@@ -345,6 +426,26 @@ def parse_arguments():
         help="Cantidad de Aggregators para query 4.",
     )
 
+    parser.add_argument(
+        "--total_word_sums",
+        type=int,
+        default=1,
+        help="Cantidad de Total Word Sums para query 5",
+    )
+
+    parser.add_argument(
+        "--average_joins",
+        type=int,
+        default=1,
+        help="Cantidad de Average Joins para query 5",
+    )
+
+    parser.add_argument(
+        "--average_filters",
+        type=int,
+        default=1,
+        help="Cantidad de Average Filters para query 5",
+    )
     return parser.parse_args()
 
 
@@ -365,6 +466,12 @@ def validate_arguments(args):
         raise ValueError("--word-maps debe ser mayor a 0.")
     if args.word_reducers <= 0:
         raise ValueError("--word-reducers debe ser mayor a 0.")
+    if args.total_word_sums <= 0:
+        raise ValueError("--total-word-sums debe ser mayor a 0.")
+    if args.average_joins <= 0:
+        raise ValueError("--average-joins debe ser mayor a 0.")
+    if args.average_filters <= 0:
+        raise ValueError("--average-filters debe ser mayor a 0.")
 
 def main():
     args = parse_arguments()
@@ -383,7 +490,10 @@ def main():
         sum_amount=args.sums,
         agg_amount=args.aggs,
         word_map_amount=args.word_maps,
-        word_reducer_amount=args.word_reducers
+        word_reducer_amount=args.word_reducers,
+        total_word_sum_amount=args.total_word_sums,
+        average_join_amount=args.average_joins,
+        average_filter_amount=args.average_filters
     )
 
     output_file = Path("docker-compose.yaml")
