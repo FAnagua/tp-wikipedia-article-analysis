@@ -10,6 +10,8 @@ class Config:
         #int(os.getenv("TIMEOUT", 30))
         self.DOWNLOADER_AMOUNT = int(os.environ["DOWNLOADER_AMOUNT"])
         self.DOWNLOADER_PREFIX = os.environ["DOWNLOADER_PREFIX"]
+        self.SELF_KEY = f"{self.DOWNLOADER_PREFIX}_{self.ID}"
+        self.ALL_KEYS = [f"{self.DOWNLOADER_PREFIX}_{i}" for i in range(self.DOWNLOADER_AMOUNT)]
         self.TIMEOUT = 30
         self.HEADERS = {
             "User-Agent": "Downloader/1.0 (contacto: tu-email@gmail.com)"

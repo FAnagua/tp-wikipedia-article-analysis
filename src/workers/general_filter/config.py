@@ -1,10 +1,13 @@
 import os
 
 class Config:
-    ID = int(os.environ["ID"])
-    MOM_HOST = os.environ["MOM_HOST"]
-    INPUT_QUEUE_QUERY_1_2 = os.environ["INPUT_QUEUE_QUERY_1_2"]
-    OUTPUT_QUEUE_RESULTS = os.environ["OUTPUT_QUEUE_RESULTS"]
-    OUTPUT_QUEUE_DOWNLOADER = os.environ["OUTPUT_QUEUE_DOWNLOADER"]
-    GENERAL_FILTER_AMOUNT = int(os.environ["GENERAL_FILTER_AMOUNT"])
-    GENERAL_FILTER_PREFIX = os.environ["GENERAL_FILTER_PREFIX"]
+    def __init__(self):
+        self.ID = int(os.environ["ID"])
+        self.MOM_HOST = os.environ["MOM_HOST"]
+        self.INPUT_QUEUE_QUERY_1_2 = os.environ["INPUT_QUEUE_QUERY_1_2"]
+        self.OUTPUT_QUEUE_RESULTS = os.environ["OUTPUT_QUEUE_RESULTS"]
+        self.OUTPUT_QUEUE_DOWNLOADER = os.environ["OUTPUT_QUEUE_DOWNLOADER"]
+        self.GENERAL_FILTER_AMOUNT = int(os.environ["GENERAL_FILTER_AMOUNT"])
+        self.GENERAL_FILTER_PREFIX = os.environ["GENERAL_FILTER_PREFIX"]
+        self.SELF_KEY = f"{self.GENERAL_FILTER_PREFIX}_{self.ID}"
+        self.ALL_KEYS = [f"{self.GENERAL_FILTER_PREFIX}_{i}" for i in range(self.GENERAL_FILTER_AMOUNT)]

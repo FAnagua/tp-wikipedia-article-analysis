@@ -1,9 +1,11 @@
 import logging
+import threading
 
 from config import Config
 from common import middleware, message_protocol
 from collections import defaultdict
 
+from common.utils.coordinator import coordinator_b
 class WordReducer:
     def __init__(self):
         self.config = Config()
@@ -18,6 +20,21 @@ class WordReducer:
         self.english_words = defaultdict(set)
         self.french_words = defaultdict(set)
         self.sent_words = defaultdict(set)
+
+        self.total_messages_processed_by_client = {}
+        self.counter_lock = threading.Lock()
+
+        self.coordinator = coordinator_b.CoordinatorB(
+            self_key=self.config.SELF_KEY,
+            participant_keys=self.config.ALL_KEYS,
+            on_final=self._on_final,
+            mom_host=self.config.MOM_HOST,
+            name_exchange="downloader_coordinator",
+            get_local_count_message_recv=self._get_local_count_message_recv,
+            get_local_count_message_send=None,
+            release_resources=self._release_resources,
+            mode=coordinator_b.CoordinatorMode.FINAL_EOF
+        )
 
     def _process_batch(self, client_id, batch):
         #logging.info(f"Processing batch for client_id: {client_id}, batch size: {len(batch)}")
@@ -51,19 +68,49 @@ class WordReducer:
 
             self.sent_words[client_id].update(shared_words)
 
+        self._sum_total_messages_processed(client_id)
+
+    def _process_eof(self, client_id, total_messages):
+        self.coordinator.begin(client_id, total_messages)
+
     def process_message(self, message, ack, nack):
         cmd, payload = message_protocol.internal.deserialize(message)
 
         if cmd == message_protocol.internal.constants.InternalCommand.CMD_BATCH:
             self._process_batch(*payload)
         elif cmd == message_protocol.internal.constants.InternalCommand.CMD_EOF:
-            logging.info("Received EOF signal.")
+            self._process_eof(*payload)
 
         ack()  
 
+    def _sum_total_messages_processed(self, client_id):
+        with self.counter_lock:
+            self.total_messages_processed_by_client[client_id] = self.total_messages_processed_by_client.get(client_id, 0) + 1
+
+    def _get_local_count_message_recv(self, client_id):
+        with self.counter_lock:
+            return self.total_messages_processed_by_client.get(client_id, 0)
+
+    def _release_resources(self, client_id):
+        logging.info(f"WordReducer {self.config.ID}: Releasing resources for client {client_id}.")
+        self.total_messages_processed_by_client.pop(client_id, None)
+        self.english_words.pop(client_id, None)
+        self.french_words.pop(client_id, None)
+        self.sent_words.pop(client_id, None)
+
+    def _on_final(self, client_id):
+        self._release_resources(client_id)
+        self.output_queue.send(
+            message_protocol.internal.serialize_end_q3(client_id)
+        )
+        logging.info(f"WordReducer {self.config.ID}: Final coordination for client {client_id}.")
+
     def start(self):
         logging.info("WordReducer started and waiting for messages...")
+        thread_coordination = threading.Thread(target=self.coordinator.start_consuming)
+        thread_coordination.start()
         self.input_exchenge.start_consuming(self.process_message)
+        thread_coordination.join()
 
 def main():
     logging.basicConfig(level=logging.INFO)
