@@ -206,3 +206,24 @@ class CoordinatorB:
                 )
             )
         self._on_final(client_id)
+
+    def stop_consuming_threadsafe(self):
+        try:
+            self.control_consumer_exchange.stop_consuming_threadsafe()
+        except Exception as e:
+            logging.error("Error while stopping control consumer exchange: %s", e)
+
+    def close(self):
+        try:
+            self.control_publisher_exchange.close()
+        except Exception as e:
+            logging.error(
+                "Error occurred while closing control publisher exchange: %s", e
+            )
+        try:
+            self.control_consumer_exchange.close()
+        except Exception as e:
+            logging.error(
+                "Error occurred while closing control consumer exchange: %s", e
+            )
+    

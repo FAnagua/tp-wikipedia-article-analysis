@@ -2,6 +2,7 @@ import logging
 import requests
 import time
 import threading
+import signal
 
 from config import Config
 from common import middleware, message_protocol
@@ -115,15 +116,35 @@ class Downloader:
         thread_coordinator.join()
 
 
+    def handle_sigterm(self, signum, frame):
+        logging.info(f"Received SIGTERM for downloader {self.config.ID}. Stopping...")
+        self.input_queue_downloader.stop_consuming()
+        self.coordinator.stop_consuming_threadsafe()
 
 
+    def close(self):
+        self.coordinator.close()
+        try:
+            self.input_queue_downloader.close()
+        except Exception as e:
+            logging.error(f"Error occurred while closing downloader {self.config.ID}: {e}")
+        
+        try:
+            self.output_queue_results.close()
+        except Exception as e:
+            logging.error(f"Error occurred while closing output queue results: {e}")
+        logging.info(f"Downloader {self.config.ID} closed all resources.")
 
 def main() -> int:
     logging.basicConfig(level=logging.INFO)
 
     downloader = Downloader()
+    signal.signal(signal.SIGTERM, downloader.handle_sigterm)
 
-    downloader.start()
+    try:
+        downloader.start()
+    finally:
+        downloader.close()
 
     return 0
 
