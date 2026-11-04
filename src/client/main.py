@@ -136,7 +136,7 @@ class Client:
                         self.completed_queries.add(3)
                         logging.info("Query 3 finalizada")
                     elif command == commands.CMD_RESULTS_QUERY_5:
-                        logging.info("Resultados Q5 recibidos: %s", len(payload))
+                        # logging.info("Resultados Q5 recibidos: %s", len(payload))
                         formated_payload = [{"url": url, "word_count": word_count} for url, word_count in payload]
                         csv_writer.write(5, formated_payload)
                     elif command == commands.CMD_END_Q5:

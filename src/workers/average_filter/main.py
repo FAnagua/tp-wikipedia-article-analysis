@@ -17,11 +17,6 @@ AVERAGE_FILTER_CONTROL_EXCHANGE = "AVERAGE_FILTER_CONTROL_EXCHANGE"
 MY_KEY = f"{AVERAGE_FILTER_PREFIX}_{ID}"
 ALL_KEYS = [f"{AVERAGE_FILTER_PREFIX}_{i}" for i in range(AVERAGE_FILTER_AMOUNT)]
 
-
-def get_average_join_index(client_id: str, total_average_joins: int):
-    key = f"{client_id}".encode("utf-8")
-    return zlib.crc32(key) % total_average_joins
-
 class AverageFilter:
     def __init__(self):
         self.msg_count_by_client: dict[str, int] = {}
@@ -33,9 +28,6 @@ class AverageFilter:
         
         self.average_by_client = {}
         self.pending_messages_by_client = {}
-        # {
-        #     client_id: [(), (), ()]
-        # }
 
         self.output_queue = middleware.MessageMiddlewareQueueRabbitMQ(
             MOM_HOST, OUTPUT_QUEUE
@@ -66,6 +58,7 @@ class AverageFilter:
                                 [client_id, [(url, word_count)]]
                             )
                         )
+            self.msg_count_by_client[client_id] = self.msg_count_by_client.get(client_id, 0) + 1
 
     def _get_local_count(self, client_id):
         with self.lock:
@@ -82,8 +75,17 @@ class AverageFilter:
 
         def on_control_message(message, ack, nack):
             logging.info("Received control message: %r", message)
+            
+            cmd, payload = message_protocol.internal.deserialize(message)
 
-            # if (mensaje de average |)
+            if cmd == message_protocol.constants.InternalCommand.CMD_AVERAGE:
+                client_id, average = payload
+                with self.lock:
+                    self.average_by_client[client_id] = average
+
+                logging.info("Average received for client %s: %.2f", client_id, average)
+
+                self.flush_messages(client_id)
                 
             self.coordinator.handle_message(
                 message, ack, nack, sum_control_publisher
@@ -115,13 +117,16 @@ class AverageFilter:
                     )
 
     def _on_final_eof(self, client_id, sender_id):
-        logging.info(
-            "Final EOF received for client %s from sender %s",
-            client_id,
-            sender_id,
-        )
+        # liberar recursos
+        if sender_id != MY_KEY:
+            return
+        
+        logging.info("Final EOF received for client %s from sender %s", client_id, sender_id)
 
-        self.flush_messages(client_id)
+        #LOCK
+        self.output_queue.send(
+            message_protocol.internal.serialize_end_q5(client_id)
+        )
 
         # with self.lock:
         #     total_batches = self.expected_batches_by_client.pop(client_id)
@@ -144,6 +149,18 @@ class AverageFilter:
                         )
                     )
 
+    def broadcast_average(self, client_id, average, sum_control_publisher: middleware.MessageMiddlewareExchangeRabbitMQ):
+        logging.info("Broadcasting average for client %s: %.2f", client_id, average)
+
+        sum_control_publisher.send_excluded(
+            [MY_KEY],
+            message_protocol.internal.serialize_average_broadcast(
+                [client_id, average]
+            )
+        )
+
+        self.flush_messages(client_id)
+
     def process_data_messsage(
         self, message, ack, nack, sum_control_publisher
     ):
@@ -158,20 +175,15 @@ class AverageFilter:
                 self.expected_batches_by_client[client_id] = total_batches
                 self.average_by_client[client_id] = average
 
-            logging.info(
-                "EOF received for %s. Expected total: %s",
-                client_id,
-                total_batches,
-            )
+            logging.info("EOF received for %s. Expected total: %s", client_id, total_batches)
 
             self.broadcast_average(client_id, average, sum_control_publisher)
 
-            # self.coordinator.begin(
-            #     client_id,
-            #     total_batches,
-            #     sum_control_publisher,
-            # )
-            self.flush_messages(client_id)
+            self.coordinator.begin(
+                client_id,
+                total_batches,
+                sum_control_publisher,
+            )
 
         ack()
 

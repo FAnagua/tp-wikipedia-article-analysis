@@ -59,7 +59,7 @@ class Coordinator:
 
         if message is None:
             message = message_protocol.internal.serialize_control_message(
-                [self.QUERY_COUNT, self.self_key, client_id]
+                [self.QUERY_COUNT, [self.self_key, client_id]]
             )
 
         publisher.send(message)
@@ -67,26 +67,19 @@ class Coordinator:
     def handle_message(self, message, ack, nack, publisher):
         """Procesa los mensajes del protocolo recibidos por el exchange de control.
         """
-        try:
-            fields = message_protocol.internal.deserialize(message)
-            if not isinstance(fields, list) or not fields:
-                raise _InvalidCoordinatorMessage("Control message must be a non-empty list")
-        except Exception as error:
-            logging.warning("Discarding invalid coordination message: %s", error)
-            return
+        cmd, payload = message_protocol.internal.deserialize(message)
 
         try:
-            message_type = fields[0]
-            if message_type == self.QUERY_COUNT:
-                self._handle_query(fields, publisher)
-            elif message_type == self.REPORT_COUNT:
-                response = self._handle_report(fields)
+            if cmd == self.QUERY_COUNT:
+                self._handle_query(payload, publisher)
+            elif cmd == self.REPORT_COUNT:
+                response = self._handle_report(payload)
                 if response is not None:
                     publisher.send(response)
-            elif message_type == self.FINAL_EOF:
-                self._handle_final(fields)
+            elif cmd == self.FINAL_EOF:
+                self._handle_final(payload)
             else:
-                logging.warning("Ignoring unknown control message type: %r", message_type)
+                logging.warning("Ignoring unknown control message type: %r", cmd)
         except _InvalidCoordinatorMessage as error:
             logging.warning("Discarding invalid coordination message: %s", error)
             return
@@ -101,10 +94,10 @@ class Coordinator:
 
         El reporte se envía únicamente al participante que inició la consulta (sender_key)
         """
-        if len(fields) != 3:
-            raise _InvalidCoordinatorMessage("QUERY_COUNT expects [type, sender, client_id]")
+        if len(fields) != 2:
+            raise _InvalidCoordinatorMessage("QUERY_COUNT expects [sender, client_id]")
 
-        _, sender_key, client_id = fields
+        sender_key, client_id = fields
 
         if sender_key == self.self_key:
             return
@@ -116,7 +109,7 @@ class Coordinator:
         publisher.send_to(
             sender_key,
             message_protocol.internal.serialize_control_message(
-                [self.REPORT_COUNT, self.self_key, client_id, local_count]
+                [self.REPORT_COUNT, [self.self_key, client_id, local_count]]
             ),
         )
 
@@ -125,10 +118,10 @@ class Coordinator:
 
         Solo el participante que inició la coordinación debería recibir este mensaje
         """
-        if len(fields) != 4:
-            raise _InvalidCoordinatorMessage("REPORT_COUNT expects [type, sender, client_id, count]")
+        if len(fields) != 3:
+            raise _InvalidCoordinatorMessage("REPORT_COUNT expects [sender, client_id, count]")
 
-        _, sender_key, client_id, count = fields
+        sender_key, client_id, count = fields
         if sender_key not in self.participant_keys or sender_key == self.self_key:
             return None
 
@@ -167,7 +160,7 @@ class Coordinator:
                 accumulated_total,
             )
 
-            return message_protocol.internal.serialize_control_message([self.FINAL_EOF, self.self_key, client_id])
+            return message_protocol.internal.serialize_control_message([self.FINAL_EOF, [self.self_key, client_id]])
 
         logging.warning(
             "Not all messages for %s have been processed: %s/%s. Retrying",
@@ -179,14 +172,14 @@ class Coordinator:
         reports = {self.self_key: int(self._get_local_count(client_id))}
         self._reports_by_client[client_id] = reports
         return message_protocol.internal.serialize_control_message(
-            [self.QUERY_COUNT, self.self_key, client_id]
+            [self.QUERY_COUNT, [self.self_key, client_id]]
         )
 
     def _handle_final(self, fields):
         """Procesa FINAL_EOF e invoca el callback para enviar los resultados.
         """
-        if len(fields) != 3:
-            raise _InvalidCoordinatorMessage("FINAL_EOF expects [type, sender_id, client_id]")
-        _, sender_id, client_id = fields
+        if len(fields) != 2:
+            raise _InvalidCoordinatorMessage("FINAL_EOF expects [sender_id, client_id]")
+        sender_id, client_id = fields
         self._on_final(client_id, sender_id)
 

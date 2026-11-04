@@ -29,3 +29,4 @@ class InternalCommand(IntEnum):
     CMD_END_Q4 = 0X0A
     CMD_RESULTS_QUERY_5 = 0X0B
     CMD_END_Q5 = 0X0C
+    CMD_AVERAGE = 0X0D # este es para hacer el broadcaste del average
