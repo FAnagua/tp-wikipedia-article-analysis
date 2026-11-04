@@ -14,6 +14,7 @@ OUTPUT_QUEUE = os.environ["OUTPUT_QUEUE"]
 AVERAGE_FILTER_AMOUNT = int(os.environ["AVERAGE_FILTER_AMOUNT"])
 AVERAGE_FILTER_PREFIX = os.environ["AVERAGE_FILTER_PREFIX"]
 AVERAGE_FILTER_CONTROL_EXCHANGE = "AVERAGE_FILTER_CONTROL_EXCHANGE"
+BATCH_SIZE = int(os.environ["BATCH_SIZE"])
 MY_KEY = f"{AVERAGE_FILTER_PREFIX}_{ID}"
 ALL_KEYS = [f"{AVERAGE_FILTER_PREFIX}_{i}" for i in range(AVERAGE_FILTER_AMOUNT)]
 
@@ -41,7 +42,11 @@ class AverageFilter:
         )
 
     def _process_data(self, client_id, batch):
+        # TotalWordSum puede enviar None como batch, lo cual significa que no hay datos para procesar
+        if batch is None:
+            batch = []
         print(f"Processing data for client {client_id} with batch size {len(batch)}")
+        send_batch = []
 
         with self.lock:
             if client_id not in self.average_by_client:
@@ -53,11 +58,21 @@ class AverageFilter:
                 for message in batch:
                     url, word_count = message
                     if word_count > average:
+                        send_batch.append((url, word_count))
+                    if len(send_batch) >= BATCH_SIZE:
                         self.output_queue.send(
                             message_protocol.internal.serialize_results_query_5(
-                                [client_id, [(url, word_count)]]
+                                [client_id, send_batch]
                             )
                         )
+                        send_batch = []
+
+                if len(send_batch) > 0:
+                    self.output_queue.send(
+                        message_protocol.internal.serialize_results_query_5(
+                            [client_id, send_batch]
+                        )
+                    )
             self.msg_count_by_client[client_id] = self.msg_count_by_client.get(client_id, 0) + 1
 
     def _get_local_count(self, client_id):
@@ -138,16 +153,24 @@ class AverageFilter:
     def flush_messages(self, client_id):
         with self.lock:
 
+            batch = []
+
             average = self.average_by_client[client_id]
 
             for message in self.pending_messages_by_client.get(client_id, []):
                 url, word_count = message
                 if word_count > average:
-                    self.output_queue.send(
-                        message_protocol.internal.serialize_results_query_5(
-                            [client_id, [(url, word_count)]]
-                        )
-                    )
+                    batch.append((url, word_count))
+
+                if len(batch) >= BATCH_SIZE:
+                    message = message_protocol.internal.serialize_results_query_5([client_id, batch])
+                    self.output_queue.send(message)
+                    batch = []
+                    
+            if len(batch) > 0:
+                message = message_protocol.internal.serialize_results_query_5([client_id, batch])
+                self.output_queue.send(message)     
+            self.pending_messages_by_client.pop(client_id, None)  
 
     def broadcast_average(self, client_id, average, sum_control_publisher: middleware.MessageMiddlewareExchangeRabbitMQ):
         logging.info("Broadcasting average for client %s: %.2f", client_id, average)
