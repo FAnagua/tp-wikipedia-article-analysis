@@ -112,7 +112,7 @@ class Client:
                         logging.info("Resultados Q1 recibidos: %s", len(payload))
                         csv_writer.write(1, payload)
                     elif command == commands.CMD_RESULTS_QUERY_2:
-                        logging.info("Resultados Q2 recibidos: %s", len(payload))
+                        #logging.info("Resultados Q2 recibidos: %s", len(payload))
                         payload[0]["image_path"] = self.save_image(payload[0].pop("image"))
                         csv_writer.write(2, payload)
                     elif command == commands.CMD_END_Q1:

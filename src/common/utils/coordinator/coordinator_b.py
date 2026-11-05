@@ -132,7 +132,7 @@ class CoordinatorB:
             retry = False
 
         if retry:
-            logging.info(f"Retraying count coordination for client {client_id}. Total count {total_count} does not match expected total {expected_total}.")
+            #logging.info(f"Retraying count coordination for client {client_id}. Total count {total_count} does not match expected total {expected_total}.")
             self.request_count_recv(client_id)
         else:
             logging.info(f"Finished coordination for client {client_id}. Total count matches expected total.")
