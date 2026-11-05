@@ -79,7 +79,7 @@ class WordsSum:
         ]
 
         def on_control_message(message, ack, nack):
-            logging.info("Received control message: %r", message)
+            # logging.info("Received control message: %r", message)
             self.coordinator.handle_message(
                 message, ack, nack, sum_control_publisher
             )

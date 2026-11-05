@@ -36,6 +36,7 @@ class WordMap:
         self.total_messages_sent_to_reducers_by_client = {}
 
         self.lock = threading.Lock()
+        self.lock_send_output = threading.Lock()
         
         self.coordinator = coordinator_b.CoordinatorB(
             self_key=self.config.SELF_KEY,
@@ -52,15 +53,16 @@ class WordMap:
 
     def _send_batches_to_reducers(self, client_id, reducer_id):
 
-        if self.batches[client_id][reducer_id]:
-            self.data_ouput_exchange[reducer_id].send(
-                message_protocol.internal.serialize_batch(
-                    [client_id, self.batches[client_id][reducer_id]]
+        with self.lock_send_output:
+            if self.batches[client_id][reducer_id]:
+                self.data_ouput_exchange[reducer_id].send(
+                    message_protocol.internal.serialize_batch(
+                        [client_id, self.batches[client_id][reducer_id]]
+                    )
                 )
-            )
-            self.batches[client_id][reducer_id] = []  # se limpia el batch despues de enviarlo al reducer
+                self.batches[client_id][reducer_id] = []  # se limpia el batch despues de enviarlo al reducer
 
-            self._sum_total_messages_sent_to_reducers(client_id)
+        self._sum_total_messages_sent_to_reducers(client_id)
 
     def _process_batch(self,client_id ,batch):
         #logging.info(f"Processing batch for client_id: {client_id}, batch size: {len(batch)}")

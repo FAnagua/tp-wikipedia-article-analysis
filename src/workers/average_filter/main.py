@@ -89,7 +89,7 @@ class AverageFilter:
         )
 
         def on_control_message(message, ack, nack):
-            logging.info("Received control message: %r", message)
+            # logging.info("Received control message: %r", message)
             
             cmd, payload = message_protocol.internal.deserialize(message)
 
