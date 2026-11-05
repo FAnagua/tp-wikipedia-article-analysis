@@ -240,9 +240,7 @@ class AverageFilter:
 
             if self.sum_control_consumer:
                 try:
-                    self.sum_control_consumer.connection.add_callback_threadsafe(
-                        self.sum_control_consumer.stop_consuming
-                    )
+                    self.sum_control_consumer.stop_consuming_threadsafe()
                 except Exception as e:
                     logging.error(
                         f"Error occurred while stopping control consumer: {e}"
@@ -268,9 +266,12 @@ class AverageFilter:
             try:
                 input_queue.close()
             except Exception as e:
-                logging.error(
-                    f"Error occurred while closing input queue: {e}"
-                )
+                logging.error(f"Error occurred while closing input queue: {e}")
+
+            try:
+                self.output_queue.close()
+            except Exception as e:
+                logging.error(f"Error occurred while closing output queue: {e}")
 
             try:
                 main_sum_control_publisher.close()

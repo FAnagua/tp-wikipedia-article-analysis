@@ -1,4 +1,3 @@
-
 import os
 import logging
 import signal
@@ -19,7 +18,6 @@ AGGREGATION_AMOUNT = int(os.environ["AGGREGATION_AMOUNT"])
 AGGREGATION_PREFIX = os.environ["AGGREGATION_PREFIX"]
 MY_KEY = f"{SUM_PREFIX}_{ID}"
 ALL_KEYS = [f"{SUM_PREFIX}_{i}" for i in range(SUM_AMOUNT)]
-
 
 def get_aggregator_index(client_id: str, total_aggregators: int):
     key = f"{client_id}".encode("utf-8")
@@ -214,9 +212,7 @@ class WordsSum:
 
             if self.sum_control_consumer:
                 try:
-                    self.sum_control_consumer.connection.add_callback_threadsafe(
-                        self.sum_control_consumer.stop_consuming
-                    )
+                    self.sum_control_consumer.stop_consuming_threadsafe()
                 except Exception as e:
                     logging.error(
                         f"Error occurred while stopping control consumer: {e}"
