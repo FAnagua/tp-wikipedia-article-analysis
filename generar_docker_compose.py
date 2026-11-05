@@ -428,21 +428,21 @@ def parse_arguments():
     )
 
     parser.add_argument(
-        "--total_word_sums",
+        "--total-word-sums",
         type=int,
         default=1,
         help="Cantidad de Total Word Sums para query 5",
     )
 
     parser.add_argument(
-        "--average_joins",
+        "--average-joins",
         type=int,
         default=1,
         help="Cantidad de Average Joins para query 5",
     )
 
     parser.add_argument(
-        "--average_filters",
+        "--average-filters",
         type=int,
         default=1,
         help="Cantidad de Average Filters para query 5",
