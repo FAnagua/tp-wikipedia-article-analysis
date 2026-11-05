@@ -14,7 +14,7 @@ python3 parquet_to_csv.py
 Genera el docker-compose.yaml. Ejemplo:
 
 ```sh
-make python3 generar_docker_compose.py --clients 1 --general-filters 3 --stopwords-filters 3 --downloaders 3 --word-reducers 3 --sums 3 --aggs 3 --average_joins 3 --average_filters 3 --total_word_sums 3
+python3 generar_docker_compose.py --clients 1 --general-filters 3 --stopwords-filters 3 --downloaders 3 --word-maps 3 --word-reducers 3 --sums 3 --aggs 3 --average-joins 3 --average-filters 3 --total-word-sums 3
 ```
 
 ## Generar los resultados esperados
