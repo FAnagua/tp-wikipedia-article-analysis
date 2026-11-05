@@ -113,7 +113,7 @@ class Client:
                         csv_writer.write(1, payload)
                     elif command == commands.CMD_RESULTS_QUERY_2:
                         logging.info("Resultados Q2 recibidos: %s", len(payload))
-                        payload[0]["image_path"] = self.save_image(payload[0].pop("image")) # PORQUE POR AHORA SOLO ENVIAMOS UN SOLO MESAJE SIEMPRE (IGUAL EL CODIGO DEL PROTOCOLO CONTEMPLA QUE SE PUEDAN ENVIAR VARIOS MENSAJES DE RESULTADOS DE Q2, PERO POR AHORA SOLO SE ENVIA UNO)
+                        payload[0]["image_path"] = self.save_image(payload[0].pop("image"))
                         csv_writer.write(2, payload)
                     elif command == commands.CMD_END_Q1:
                         self.completed_queries.add(1)

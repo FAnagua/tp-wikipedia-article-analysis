@@ -1,5 +1,6 @@
 import logging
 import os, re, nltk
+import signal
 
 from common import middleware, message_protocol
 from common.utils.filter_common import filter_fields
@@ -101,9 +102,38 @@ class StopWordsFilter:
             self._process_eof(*payload)
         ack()
 
+    def _signal_handler(self, signum, frame):
+        logging.info(f"Signal {signum} received. Stopping StopWordsFilter worker...")
+        try:
+            self.input_queue.stop_consuming()
+        except Exception as e:
+            logging.error(f"Error occurred while stopping input queue: {e}")
+
     def start(self):
         logging.info("Starting StopWordsFilter worker...")
-        self.input_queue.start_consuming(self.process_data_messsage)
+
+        signal.signal(signal.SIGTERM, self._signal_handler)
+        signal.signal(signal.SIGINT, self._signal_handler)
+
+        try:
+            self.input_queue.start_consuming(self.process_data_messsage)
+        finally:
+            try:
+                self.input_queue.close()
+            except Exception as e:
+                logging.error(f"Error occurred while closing input queue: {e}")
+            try:
+                self.output_queue_q3.close()
+            except Exception as e:
+                logging.error(f"Error occurred while closing output queue q3: {e}")
+            try:
+                self.output_queue_q4.close()
+            except Exception as e:
+                logging.error(f"Error occurred while closing output queue q4: {e}")
+            try:
+                self.output_queue_q5.close()
+            except Exception as e:
+                logging.error(f"Error occurred while closing output queue q5: {e}")
 
 def main():
     logging.basicConfig(level=logging.INFO)
