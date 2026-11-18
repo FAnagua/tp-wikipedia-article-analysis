@@ -1,6 +1,7 @@
 import pika
 import random
 import string
+import threading
 from .middleware import MessageMiddlewareQueue, MessageMiddlewareExchange
 
 from .middleware import (
@@ -29,6 +30,7 @@ class ConnectionManager:
         self.host = host
         self.connection = pika.BlockingConnection(pika.ConnectionParameters(self.host, heartbeat=0,))
         self.channel = self.connection.channel()
+        self.channel.confirm_delivery()
 
     def stop_consuming(self):
         try:
@@ -65,6 +67,7 @@ class MessageMiddlewareQueueRabbitMQ(ConnectionManager, MessageMiddlewareQueue):
         super().__init__(host)
         self.queue_name = queue_name
         self.channel.queue_declare(queue=self.queue_name, durable=True)
+        self._lock = threading.Lock()
 
     def start_consuming(self, on_message_callback):
         try:
@@ -80,13 +83,14 @@ class MessageMiddlewareQueueRabbitMQ(ConnectionManager, MessageMiddlewareQueue):
 
     def send(self, message):
         try:
-            self.channel.basic_publish(
-                exchange='', 
-                routing_key=self.queue_name, 
-                body=message,
-                properties=pika.BasicProperties(
-                    delivery_mode=pika.DeliveryMode.Persistent
-                ))
+            with self._lock:
+                self.channel.basic_publish(
+                    exchange='', 
+                    routing_key=self.queue_name, 
+                    body=message,
+                    properties=pika.BasicProperties(
+                        delivery_mode=pika.DeliveryMode.Persistent
+                    ))
         except (pika.exceptions.AMQPConnectionError, pika.exceptions.AMQPChannelError) as e:
             raise MessageMiddlewareDisconnectedError(f"Error de conexión al enviar mensaje: {e}")
         except pika.exceptions.AMQPError as e:
@@ -101,6 +105,7 @@ class MessageMiddlewareExchangeRabbitMQ(ConnectionManager, MessageMiddlewareExch
         self.exchange_name = exchange_name
         self.routing_keys = routing_keys
         self.channel.exchange_declare(exchange=self.exchange_name, exchange_type=EXCHANGE_DIRECT, durable=True)
+        self._lock = threading.Lock()
 
     def start_consuming(self, on_message_callback):
         try:
@@ -121,10 +126,11 @@ class MessageMiddlewareExchangeRabbitMQ(ConnectionManager, MessageMiddlewareExch
 
     def _publish(self, routing_key, message):
         try:
-            self.channel.basic_publish(
-                exchange=self.exchange_name, 
-                routing_key=routing_key, 
-                body=message)
+            with self._lock:
+                self.channel.basic_publish(
+                    exchange=self.exchange_name, 
+                    routing_key=routing_key, 
+                    body=message)
         except (pika.exceptions.AMQPConnectionError, pika.exceptions.AMQPChannelError) as e:
             raise MessageMiddlewareDisconnectedError(f"Error de conexión al enviar mensaje: {e}")
         except pika.exceptions.AMQPError as e:

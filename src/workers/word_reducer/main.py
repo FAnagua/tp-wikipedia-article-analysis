@@ -30,7 +30,7 @@ class WordReducer:
             participant_keys=self.config.ALL_KEYS,
             on_final=self._on_final,
             mom_host=self.config.MOM_HOST,
-            name_exchange="downloader_coordinator",
+            name_exchange="word_reducer_coordinator",
             get_local_count_message_recv=self._get_local_count_message_recv,
             get_local_count_message_send=None,
             release_resources=self._release_resources,
