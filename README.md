@@ -12,6 +12,8 @@ MAX_INPUT_FILES=2 make up
 ```
 
 Con `MAX_INPUT_FILES=2`, elige un archivo de cada idioma si ambos existen.
+`make up` elimina los outputs anteriores antes de iniciar los
+contenedores nuevos.
 
 ## Generar compose
 
