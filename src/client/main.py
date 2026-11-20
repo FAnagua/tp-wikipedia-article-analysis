@@ -1,13 +1,12 @@
 import logging
 import socket
 import signal
-import csv
 import queue
 import threading
 from asyncio import IncompleteReadError
 
 from common import message_protocol
-from csv_reader import CsvReader
+from parquet_reader import ParquetReader
 from csv_writer import CsvWriter
 from config import Config
 import time
@@ -26,7 +25,9 @@ from pathlib import Path
 class Client:
     def __init__(self):
         self.config = Config()
-        self.csv_reader = CsvReader(self.config.INPUT_FILE, self.config.BATCH_SIZE)
+        self.parquet_reader = ParquetReader(
+            self.config.INPUT_DIR, self.config.BATCH_SIZE, self.config.MAX_INPUT_FILES
+        )
         self.closed = False
         self.ack_queue = queue.Queue()
         self.responses_done = threading.Event()
@@ -172,7 +173,7 @@ class Client:
             receiver.join()
 
     def send_batches(self) -> None:
-        for batch in self.csv_reader:
+        for batch in self.parquet_reader:
             message_protocol.external.send_msg(self.server_socket, message_protocol.constants.ExternalCommand.CMD_BATCH, batch)
             # Esperar ACK del servidor
             self.wait_for_ack()

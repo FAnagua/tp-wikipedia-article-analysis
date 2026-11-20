@@ -39,7 +39,8 @@ services:
     depends_on:
     - gateway
     environment:
-    - INPUT_FILE=/input/wiki_sample.csv
+    - INPUT_DIR=/input
+    - MAX_INPUT_FILES=${MAX_INPUT_FILES:-}
     - OUTPUT_FILE_Q1=/output/output_q1_0.csv
     - OUTPUT_FILE_Q2=/output/output_q2_0.csv
     - OUTPUT_FILE_Q3=/output/output_q3_0.csv
@@ -61,7 +62,8 @@ services:
     depends_on:
     - gateway
     environment:
-    - INPUT_FILE=/input/wiki_sample.csv
+    - INPUT_DIR=/input
+    - MAX_INPUT_FILES=${MAX_INPUT_FILES:-}
     - OUTPUT_FILE_Q1=/output/output_q1_1.csv
     - OUTPUT_FILE_Q2=/output/output_q2_1.csv
     - OUTPUT_FILE_Q3=/output/output_q3_1.csv

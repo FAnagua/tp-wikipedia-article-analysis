@@ -2,7 +2,9 @@ import os
 
 class Config:
     def __init__(self):
-        self.INPUT_FILE = os.environ["INPUT_FILE"]
+        self.INPUT_DIR = os.environ.get("INPUT_DIR", "/input")
+        max_files = os.environ.get("MAX_INPUT_FILES")
+        self.MAX_INPUT_FILES = int(max_files) if max_files else None
         self.OUTPUT_FILE_Q1 = os.environ["OUTPUT_FILE_Q1"]
         self.OUTPUT_FILE_Q2 = os.environ["OUTPUT_FILE_Q2"]
         self.OUTPUT_FILE_Q3 = os.environ["OUTPUT_FILE_Q3"]

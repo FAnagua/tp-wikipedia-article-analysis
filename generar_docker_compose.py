@@ -63,7 +63,8 @@ def create_client(client_id):
             "gateway",
         ],
         "environment": [
-            "INPUT_FILE=/input/wiki_sample.csv",
+            "INPUT_DIR=/input",
+            "MAX_INPUT_FILES=${MAX_INPUT_FILES:-}",
             f"OUTPUT_FILE_Q1=/output/output_q1_{client_id}.csv",
             f"OUTPUT_FILE_Q2=/output/output_q2_{client_id}.csv",
             f"OUTPUT_FILE_Q3=/output/output_q3_{client_id}.csv",
