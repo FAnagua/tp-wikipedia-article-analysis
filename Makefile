@@ -3,6 +3,7 @@ PWD := $(shell pwd)
 
 up:
 	mkdir -p output
+	find output -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
 	COMPOSE_HTTP_TIMEOUT=300 docker compose -f docker-compose.yaml up --build --remove-orphans --detach
 	docker compose -f docker-compose.yaml logs --follow
 .PHONY: up
@@ -21,7 +22,9 @@ test:
 .PHONY: test
 
 serial:
-	python3 serial_execution.py
+	mkdir -p tests/expected
+	find tests/expected -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+	python3 serial_execution.py --input-dir ./input
 .PHONY: serial
 
 switch:
