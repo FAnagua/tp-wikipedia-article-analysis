@@ -185,24 +185,24 @@ class Client:
 
 def main() -> int:
     logging.basicConfig(level=logging.INFO)
-
-    client = Client()
+    started_at = time.perf_counter()
+    client = None
 
     try:
+        client = Client()
         client.connect()
         client.run()
     except socket.error:
-        if not client.closed or client.receiver_error is not None:
+        if client is None or not client.closed or client.receiver_error is not None:
             logging.error("The connection with the server was lost")
             return 1
     except Exception as e:
         logging.error(e)
         return 2
     finally:
-        if not client.closed:
+        if client is not None and not client.closed:
             client.disconnect()
-
-
+        logging.info("Tiempo de ejecución del cliente: %.3f segundos", time.perf_counter() - started_at)
 
     return 0
 

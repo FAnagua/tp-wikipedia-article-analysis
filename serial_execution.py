@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import sys
 from tempfile import TemporaryDirectory
+import time
 
 from src.client.parquet_reader import ParquetReader
 
@@ -160,11 +161,15 @@ def main():
     if max_files is not None and max_files < 1:
         parser.error("MAX_INPUT_FILES debe ser mayor que cero")
 
-    row_counts = generate_results(
-        args.input_dir, args.output_dir, max_files, args.batch_size, load_stopwords()
-    )
-    for number, count in enumerate(row_counts, 1):
-        print(f"{args.output_dir / f'query_{number}.csv'}: {count} resultados")
+    started_at = time.perf_counter()
+    try:
+        row_counts = generate_results(
+            args.input_dir, args.output_dir, max_files, args.batch_size, load_stopwords()
+        )
+        for number, count in enumerate(row_counts, 1):
+            print(f"{args.output_dir / f'query_{number}.csv'}: {count} resultados")
+    finally:
+        print(f"Tiempo de ejecución serial: {time.perf_counter() - started_at:.3f} segundos")
     return 0
 
 
