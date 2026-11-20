@@ -62,7 +62,7 @@ class WordMap:
                 )
                 self.batches[client_id][reducer_id] = []  # se limpia el batch despues de enviarlo al reducer
 
-        self._sum_total_messages_sent_to_reducers(client_id)
+                self._sum_total_messages_sent_to_reducers(client_id)
 
     def _process_batch(self,client_id ,batch):
         #logging.info(f"Processing batch for client_id: {client_id}, batch size: {len(batch)}")
