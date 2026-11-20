@@ -21,7 +21,7 @@ test:
 .PHONY: test
 
 serial:
-	python3 serial_execution.py
+	python3 serial_execution.py --input-dir ./input
 .PHONY: serial
 
 switch:

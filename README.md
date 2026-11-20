@@ -1,14 +1,18 @@
 # tp-wikipediaArticleAnalysis
 
-## Convertir Parquet a CSV
+## Entrada del cliente
 
-Para unir todos los archivos `*.parquet` de `input/` en un único CSV compatible
-con el cliente:
+El cliente busca archivos `*.parquet` del input y sus subcarpetas, y los lee
+por lotes. Identifica los archivos en inglés (`en`) y francés (`fr`) y alterna
+uno de cada idioma, empezando por inglés. Por defecto procesa todos. Para limitar
+la cantidad de archivos al iniciar Compose:
 
 ```sh
-python3 -m pip install -r requirements.txt
-python3 parquet_to_csv.py
+MAX_INPUT_FILES=2 make up
 ```
+
+Con `MAX_INPUT_FILES=2`, elige un archivo de cada idioma si ambos existen.
+
 ## Generar compose
 
 Genera el docker-compose.yaml. Ejemplo:
@@ -19,18 +23,16 @@ python3 generar_docker_compose.py --clients 1 --general-filters 3 --stopwords-fi
 
 ## Generar los resultados esperados
 
-Desde la raíz del proyecto, instalá las dependencias indicadas arriba y descargá
-las stopwords de NLTK. Luego ejecutá el cálculo serial con el mismo CSV que usa
-el cliente:
+Desde la raíz del proyecto, instalá las dependencias y descargá las stopwords
+de NLTK. La ejecución serial lee los mismos Parquet y respeta `MAX_INPUT_FILES`:
 
 ```sh
+python3 -m pip install -r requirements.txt
 python3 -m nltk.downloader stopwords
-make serial
+MAX_INPUT_FILES=2 make serial
 ```
 
-El script lee `input/wiki_sample.csv` y genera o reemplaza
-`tests/expected/query_1.csv` hasta `query_5.csv`. Si usás otro CSV, pasá su ruta
-como argumento: `python3 serial_execution.py ruta/al/archivo.csv`.
+Si se omite `MAX_INPUT_FILES`, procesa todos los Parquet.
 
 ## Elegir escenario a correr
 

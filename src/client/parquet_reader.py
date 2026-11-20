@@ -92,9 +92,9 @@ class ParquetReader:
 
     def __iter__(self):
         for path in select_parquet_files(self.input_dir, self.max_files):
-            parquet = pq.ParquetFile(path)
-            missing = set(INPUT_FIELDS) - set(parquet.schema_arrow.names)
-            if missing:
-                raise ValueError(f"Faltan columnas en {path}: {', '.join(sorted(missing))}")
-            for record_batch in parquet.iter_batches(batch_size=self.batch_size, columns=INPUT_FIELDS):
-                yield [self._normalize_row(row) for row in record_batch.to_pylist()]
+            with pq.ParquetFile(path) as parquet:
+                missing = set(INPUT_FIELDS) - set(parquet.schema_arrow.names)
+                if missing:
+                    raise ValueError(f"Faltan columnas en {path}: {', '.join(sorted(missing))}")
+                for record_batch in parquet.iter_batches(batch_size=self.batch_size, columns=INPUT_FIELDS):
+                    yield [self._normalize_row(row) for row in record_batch.to_pylist()]
