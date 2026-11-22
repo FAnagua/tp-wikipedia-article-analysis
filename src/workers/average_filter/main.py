@@ -2,7 +2,7 @@ import os
 import logging
 import signal
 import threading
-import zlib
+import csv
 
 from common import middleware, message_protocol
 from common.utils.coordinator import coordinator
@@ -28,7 +28,7 @@ class AverageFilter:
         self.expected_batches_by_client = {}
         
         self.average_by_client = {}
-        self.pending_messages_by_client = {}
+        # self.pending_messages_by_client = {}
 
         self.output_queue = middleware.MessageMiddlewareQueueRabbitMQ(
             MOM_HOST, OUTPUT_QUEUE
@@ -41,6 +41,16 @@ class AverageFilter:
             on_final=self._on_final_eof,
         )
 
+        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+        self.pending_dir = os.path.join(base_dir, "pending")
+        os.makedirs(self.pending_dir, exist_ok=True)
+
+        self.pending_file = os.path.join(
+            self.pending_dir,
+            f"{MY_KEY}.csv"
+        )
+
     def _process_data(self, client_id, batch):
         # TotalWordSum puede enviar None como batch, lo cual significa que no hay datos para procesar
         if batch is None:
@@ -50,8 +60,8 @@ class AverageFilter:
 
         with self.lock:
             if client_id not in self.average_by_client:
-                    for message in batch:
-                        self.pending_messages_by_client.setdefault(client_id, []).append(message)
+                self.save_pending_messages(client_id, batch)
+            
             else:
                 average = self.average_by_client[client_id]
 
@@ -78,6 +88,24 @@ class AverageFilter:
     def _get_local_count(self, client_id):
         with self.lock:
             return self.msg_count_by_client.get(client_id, 0)
+
+    def save_pending_messages(self, client_id, batch):
+        if not batch:
+            return
+
+        file_exists = (
+            os.path.exists(self.pending_file)
+            and os.path.getsize(self.pending_file) > 0
+        )
+
+        with open(self.pending_file, "a", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+
+            if not file_exists:
+                writer.writerow(["client_id", "url", "word_count"])
+
+            for url, word_count in batch:
+                writer.writerow([client_id, url, word_count])
 
     def _listen_control_messages(self):
         self.sum_control_consumer = middleware.MessageMiddlewareExchangeRabbitMQ(
@@ -152,25 +180,49 @@ class AverageFilter:
 
     def flush_messages(self, client_id):
         with self.lock:
-
-            batch = []
-
             average = self.average_by_client[client_id]
 
-            for message in self.pending_messages_by_client.get(client_id, []):
-                url, word_count = message
-                if word_count > average:
-                    batch.append((url, word_count))
+            if not os.path.exists(self.pending_file):
+                return
 
-                if len(batch) >= BATCH_SIZE:
-                    message = message_protocol.internal.serialize_results_query_5([client_id, batch])
-                    self.output_queue.send(message)
-                    batch = []
-                    
-            if len(batch) > 0:
-                message = message_protocol.internal.serialize_results_query_5([client_id, batch])
-                self.output_queue.send(message)     
-            self.pending_messages_by_client.pop(client_id, None)  
+            temp_file = self.pending_file + ".tmp"
+            batch = []
+
+            with open(self.pending_file, "r", newline="", encoding="utf-8") as infile, \
+                open(temp_file, "w", newline="", encoding="utf-8") as outfile:
+
+                reader = csv.reader(infile)
+                writer = csv.writer(outfile)
+
+                header = next(reader, None)
+                if header:
+                    writer.writerow(header)
+
+                for row in reader:
+                    stored_client_id, url, word_count = row
+
+                    if stored_client_id == client_id:
+                        if int(word_count) > average:
+                            batch.append((url, int(word_count)))
+
+                        if len(batch) >= BATCH_SIZE:
+                            self.output_queue.send(
+                                message_protocol.internal.serialize_results_query_5(
+                                    [client_id, batch]
+                                )
+                            )
+                            batch = []
+                    else:
+                        writer.writerow(row)
+
+                if batch:
+                    self.output_queue.send(
+                        message_protocol.internal.serialize_results_query_5(
+                            [client_id, batch]
+                        )
+                    )
+
+            os.replace(temp_file, self.pending_file)
 
     def broadcast_average(self, client_id, average, sum_control_publisher: middleware.MessageMiddlewareExchangeRabbitMQ):
         logging.info("Broadcasting average for client %s: %.2f", client_id, average)

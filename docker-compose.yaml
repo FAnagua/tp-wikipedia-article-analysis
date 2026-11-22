@@ -54,6 +54,29 @@ services:
     volumes:
     - ./input:/input
     - ./output:/output
+  client_1:
+    build:
+      context: ./src/
+      dockerfile: client/Dockerfile
+    container_name: client_1
+    depends_on:
+    - gateway
+    environment:
+    - INPUT_DIR=/input
+    - MAX_INPUT_FILES=${MAX_INPUT_FILES:-}
+    - OUTPUT_FILE_Q1=/output/output_q1_1.csv
+    - OUTPUT_FILE_Q2=/output/output_q2_1.csv
+    - OUTPUT_FILE_Q3=/output/output_q3_1.csv
+    - OUTPUT_FILE_Q4=/output/output_q4_1.csv
+    - OUTPUT_FILE_Q5=/output/output_q5_1.csv
+    - PATH_TO_IMAGES=/output/images/client_1
+    - PYTHONUNBUFFERED=1
+    - SERVER_HOST=gateway
+    - SERVER_PORT=9090
+    - BATCH_SIZE=1000
+    volumes:
+    - ./input:/input
+    - ./output:/output
   general_filter_0:
     build:
       context: ./src/
@@ -299,7 +322,41 @@ services:
     - ID=0
     - MOM_HOST=rabbitmq
     - INPUT_QUEUE=queue_query_3
-    - MAP_AMOUNT=1
+    - MAP_AMOUNT=3
+    - MAP_PREFIX=word_map
+    - BATCH_SIZE=1000
+    - REDUCER_PREFIX=word_reducer
+    - REDUCER_AMOUNT=3
+    - PYTHONUNBUFFERED=1
+  word_map_1:
+    build:
+      context: ./src/
+      dockerfile: workers/word_map/Dockerfile
+    container_name: word_map_1
+    depends_on:
+    - gateway
+    environment:
+    - ID=1
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=queue_query_3
+    - MAP_AMOUNT=3
+    - MAP_PREFIX=word_map
+    - BATCH_SIZE=1000
+    - REDUCER_PREFIX=word_reducer
+    - REDUCER_AMOUNT=3
+    - PYTHONUNBUFFERED=1
+  word_map_2:
+    build:
+      context: ./src/
+      dockerfile: workers/word_map/Dockerfile
+    container_name: word_map_2
+    depends_on:
+    - gateway
+    environment:
+    - ID=2
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=queue_query_3
+    - MAP_AMOUNT=3
     - MAP_PREFIX=word_map
     - BATCH_SIZE=1000
     - REDUCER_PREFIX=word_reducer
@@ -318,7 +375,7 @@ services:
     - OUTPUT_QUEUE=results_queue
     - REDUCER_PREFIX=word_reducer
     - REDUCER_AMOUNT=3
-    - MAP_AMOUNT=1
+    - MAP_AMOUNT=3
     - PYTHONUNBUFFERED=1
   word_reducer_1:
     build:
@@ -333,7 +390,7 @@ services:
     - OUTPUT_QUEUE=results_queue
     - REDUCER_PREFIX=word_reducer
     - REDUCER_AMOUNT=3
-    - MAP_AMOUNT=1
+    - MAP_AMOUNT=3
     - PYTHONUNBUFFERED=1
   word_reducer_2:
     build:
@@ -348,7 +405,7 @@ services:
     - OUTPUT_QUEUE=results_queue
     - REDUCER_PREFIX=word_reducer
     - REDUCER_AMOUNT=3
-    - MAP_AMOUNT=1
+    - MAP_AMOUNT=3
     - PYTHONUNBUFFERED=1
   total_word_sum_0:
     build:
