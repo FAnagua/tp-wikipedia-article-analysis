@@ -1,20 +1,25 @@
 SHELL := /bin/bash
 PWD := $(shell pwd)
+COMPOSE := docker compose -f docker-compose.yaml
+COMPOSE_WITH_CHAOS := $(COMPOSE) -f docker-compose.chaos.yaml --profile chaos
 
-up:
+up: COMPOSE_UP := $(COMPOSE)
+up-chaos: COMPOSE_UP := $(COMPOSE_WITH_CHAOS)
+
+up up-chaos:
 	mkdir -p output
 	find output -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
-	COMPOSE_HTTP_TIMEOUT=300 docker compose -f docker-compose.yaml up --build --remove-orphans --detach
-	docker compose -f docker-compose.yaml logs --follow
-.PHONY: up
+	COMPOSE_HTTP_TIMEOUT=300 $(COMPOSE_UP) up --build --remove-orphans --detach
+	$(COMPOSE_UP) logs --follow
+.PHONY: up up-chaos
 
 down:
-	docker compose -f docker-compose.yaml stop -t 5
-	docker compose -f docker-compose.yaml down
+	$(COMPOSE_WITH_CHAOS) stop -t 5
+	$(COMPOSE_WITH_CHAOS) down
 .PHONY: down
 
 logs:
-	docker compose -f docker-compose.yaml logs
+	$(COMPOSE_WITH_CHAOS) logs
 .PHONY: logs
 
 test:

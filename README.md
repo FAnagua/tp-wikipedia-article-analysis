@@ -44,6 +44,20 @@ Permite seleccionar uno de los docker-compose.yaml predefinidos
 make switch
 ```
 
+## Inyectar fallas con Chaos Monkey
+
+Desde la raíz se puede levantar con dos opciones:
+
+```sh
+make up        # Sin Chaos Monkey
+make up-chaos  # Con Chaos Monkey
+```
+
+En `chaos/chaos.yaml` se indican los servicios a testear, el
+intervalo y el máximo de contenedores por ronda.
+Por defecto, cada 25 segundos sortea un servicio que esté corriendo
+y le envía `SIGKILL`.
+
 ## Comparar con la ejecución distribuida
 
 Después de ejecutar el sistema y generar los CSV en `output/`, corré:
