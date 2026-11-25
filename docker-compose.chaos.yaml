@@ -1,0 +1,9 @@
+services:
+  chaos-monkey:
+    profiles: [chaos]
+    build: ./chaos
+    environment:
+      COMPOSE_PROJECT_NAME: ${COMPOSE_PROJECT_NAME}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./chaos/chaos.yaml:/app/chaos.yaml:ro
