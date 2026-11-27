@@ -8,8 +8,8 @@ class HealthMonitor:
     def __init__(
         self,
         host_health,
-        pong_port,
         ping_port,    
+        pong_port,
         max_retries,
         monitored_service_hosts,
     ):
@@ -18,9 +18,9 @@ class HealthMonitor:
         self.ping_port = ping_port
         self.max_retries = max_retries
         self.stop_running = threading.Event()
-        self.stop_running.clear()
         self.monitored_service_hosts = monitored_service_hosts # todos los servicios que tengo que monitoreas
         self.thread = None
+        self.thread_lock = threading.Lock()
         self.miss_count_by_service = {}
         for service in self.monitored_service_hosts:
             self.miss_count_by_service[service] = 0
@@ -72,7 +72,7 @@ class HealthMonitor:
                 else:
                     logging.warning(f"Received unknown command: {command} from {addr}.")
             except health_protocol.SocketTimeOutException:
-                logging.warning("Timeout while waiting for health message.")
+                logging.warning(f"Timeout while waiting for health message.")
                 break
             except OSError as e:
                 logging.warning(f"Socket error while receiving health message: {e}")
@@ -97,19 +97,30 @@ class HealthMonitor:
         logging.info("Health monitor stopped.")
     
     def start(self):
-        self.thread = threading.Thread(target=self._health_run)
-        self.thread.start()
+        logging.basicConfig(level=logging.INFO)
+        with self.thread_lock:
+            if self.thread is not None and self.thread.is_alive():
+                return
+
+            self.stop_running.clear()
+            self.thread = threading.Thread(target=self._health_run)
+            self.thread.start()
 
     def stop(self):
-        self.stop_running.set()
-        self.join()
-        logging.info("Health monitor stopped ")
+        with self.thread_lock:
+            self.stop_running.set()
+            if self.thread is not None and self.thread.is_alive():
+                self.thread.join()
 
     def close(self):
-        self.stop()
-        self.socket_udp.close()
+        with self.thread_lock:
+            self.stop_running.set()
+            self.socket_udp.close()
+            if self.thread is not None and self.thread.is_alive():
+                self.thread.join()
         logging.info("Health monitor socket closed.")
 
     def join(self):
-        if self.thread is not None:
-            self.thread.join()
+        with self.thread_lock:
+            if self.thread is not None and self.thread.is_alive():
+                self.thread.join()

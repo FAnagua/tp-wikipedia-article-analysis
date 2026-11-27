@@ -24,6 +24,11 @@ class Health:
             except health_protocol.SocketTimeOutException:
                 logging.warning("Timeout while waiting for health message.")
                 continue
+            except OSError as error:
+                if self.stop_running.is_set():
+                    break
+                logging.warning(f"Socket error while receiving health message: {error}")
+                continue
 
             try:
                 command = health_protocol.deserialize_ping(data)
@@ -43,19 +48,16 @@ class Health:
         # self.logger.info("Healing process completed.")
 
     def start(self):
+        logging.basicConfig(level=logging.INFO)
         self.thread = threading.Thread(target=self._health_run)
         self.thread.start()
         #self.thread.join()
-
-    def stop(self):
-        self.stop_running.set()
-        if self.thread is not None:
-            self.thread.join()
 
     def join(self):
         if self.thread is not None:
             self.thread.join()
 
     def close(self):
-        self.stop()
+        self.stop_running.set()
         self.socket_udp.close()
+        self.join()
