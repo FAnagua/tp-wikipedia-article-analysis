@@ -4,7 +4,7 @@ import threading
 import time
 from typing import Callable, Dict, List, Optional, Tuple
 
-from protocol import CmdType, decode_message, encode_message
+from .protocol import CmdType, decode_message, encode_message
 
 
 class BullyCoordinator:

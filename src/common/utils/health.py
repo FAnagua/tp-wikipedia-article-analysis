@@ -43,6 +43,7 @@ class Health:
         # self.logger.info("Healing process completed.")
 
     def start(self):
+        logging.basicConfig(level=logging.INFO)
         self.thread = threading.Thread(target=self._health_run)
         self.thread.start()
         #self.thread.join()
