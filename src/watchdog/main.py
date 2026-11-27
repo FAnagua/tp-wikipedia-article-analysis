@@ -1,7 +1,7 @@
 import os
 import threading
-import time
 import logging
+import signal
 
 import bully_entity
 from health_monitor import HealthMonitor
@@ -29,6 +29,8 @@ class EntityWorker:
     def __init__(self):
         self.lock = threading.Lock()
         self.current_leader_id: int | None = None
+        self.stop_requested = threading.Event()
+        self.shutdown_signal = None
 
         self.coordinator = bully_entity.BullyCoordinator(
             node_id=ID,
@@ -67,17 +69,30 @@ class EntityWorker:
             logging.info(f"[{MY_KEY}] No soy el líder. Deteniendo HealthMonitor si estaba corriendo.")
             self.health_monitor.stop()
 
-        
+    def _handle_shutdown_signal(self, signum, _frame) -> None:
+        self.shutdown_signal = signal.Signals(signum).name
+        self.stop_requested.set()
 
     def run(self) -> None:
         logging.basicConfig(level=logging.INFO)
         logging.info(f"[{MY_KEY}] Arrancando en grupo {ALL_KEYS}")
-        self.coordinator.start()
+        signal.signal(signal.SIGINT, self._handle_shutdown_signal)
+        signal.signal(signal.SIGTERM, self._handle_shutdown_signal)
         try:
-            while True:
-                time.sleep(5)
-        except KeyboardInterrupt:
-            self.coordinator.stop()
+            self.coordinator.start()
+            while not self.stop_requested.wait():
+                pass
+        finally:
+            if self.shutdown_signal is not None:
+                logging.info(
+                    f"[{MY_KEY}] Deteniendo watchdog por {self.shutdown_signal}."
+                )
+            self.close()
+
+    def close(self) -> None:
+        self.coordinator.stop()
+        self.health_monitor.close()
+        self.health.close()
 
 
 if __name__ == "__main__":

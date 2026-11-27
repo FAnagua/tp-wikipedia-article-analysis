@@ -39,6 +39,10 @@ class BullyCoordinator:
         self.leader_id: Optional[int] = None
         self.in_election: bool = False
         self.running: bool = False
+        self.server_socket: Optional[socket.socket] = None
+        self.server_socket_lock = threading.Lock()
+        self.server_thread: Optional[threading.Thread] = None
+        self.monitor_thread: Optional[threading.Thread] = None
 
     def _log(self, msg: str) -> None:
         ts = time.strftime("%H:%M:%S")
@@ -101,23 +105,32 @@ class BullyCoordinator:
 
     def _server_loop(self) -> None:
         srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        srv.bind(("0.0.0.0", self.my_port))
-        srv.listen(64)
-        self._log(f"Servidor TCP escuchando en 0.0.0.0:{self.my_port}")
+        try:
+            srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            srv.bind(("0.0.0.0", self.my_port))
+            srv.listen(64)
 
-        while self.running:
-            try:
-                conn, _ = srv.accept()
-                threading.Thread(target=self._handle_client, args=(conn,)).start()
-            except OSError:
-                break
+            with self.server_socket_lock:
+                if not self.running:
+                    return
+                self.server_socket = srv
 
-        srv.close()
+            self._log(f"Servidor TCP escuchando en 0.0.0.0:{self.my_port}")
+            while self.running:
+                try:
+                    conn, _ = srv.accept()
+                    threading.Thread(target=self._handle_client, args=(conn,)).start()
+                except OSError:
+                    break
+        finally:
+            with self.server_socket_lock:
+                if self.server_socket is srv:
+                    self.server_socket = None
+            srv.close()
 
     def start_election(self) -> None:
         with self.lock:
-            if self.in_election:
+            if not self.running or self.in_election:
                 return
             self.in_election = True
 
@@ -162,10 +175,14 @@ class BullyCoordinator:
 
     def _monitor_loop(self) -> None:
         time.sleep(1.5)
+        if not self.running:
+            return
         self.start_election()
 
         while self.running:
             time.sleep(self.heartbeat_interval)
+            if not self.running:
+                return
             with self.lock:
                 leader = self.leader_id
                 in_elec = self.in_election
@@ -206,8 +223,18 @@ class BullyCoordinator:
         if self.running:
             return
         self.running = True
-        threading.Thread(target=self._server_loop).start()
-        threading.Thread(target=self._monitor_loop).start()
+        self.server_thread = threading.Thread(target=self._server_loop)
+        self.monitor_thread = threading.Thread(target=self._monitor_loop)
+        self.server_thread.start()
+        self.monitor_thread.start()
 
     def stop(self) -> None:
         self.running = False
+        with self.server_socket_lock:
+            if self.server_socket is not None:
+                self.server_socket.close()
+
+        current_thread = threading.current_thread()
+        for thread in (self.server_thread, self.monitor_thread):
+            if thread is not None and thread is not current_thread:
+                thread.join()
