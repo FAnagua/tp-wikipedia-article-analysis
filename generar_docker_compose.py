@@ -5,6 +5,35 @@ import yaml
 
 
 BATCH_SIZE = 1000
+DEFAULT_WATCHDOGS = 3
+WATCHDOG_PREFIX = "bully_node"
+
+
+def create_watchdogs(amount):
+    names = [f"{WATCHDOG_PREFIX}_{node_id}" for node_id in range(amount)]
+    services = {}
+    for node_id, name in enumerate(names):
+        peers = ",".join(peer for peer in names if peer != name)
+        services[name] = {
+            "build": {"context": "./src/", "dockerfile": "watchdog/Dockerfile"},
+            "container_name": name,
+            "environment": [
+                f"ID={node_id}",
+                f"BULLY_AMOUNT={amount}",
+                f"BULLY_PREFIX={WATCHDOG_PREFIX}",
+                "BULLY_BASE_PORT=9100",
+                "HEARTBEAT_INTERVAL=2.0",
+                "RPC_TIMEOUT=1.0",
+                "PING_PORT=9200",
+                "PONG_PORT=9201",
+                "MAX_RETRIES=3",
+                f"MONITORED_SERVICES={peers}",
+                "PYTHONUNBUFFERED=1",
+            ],
+            "volumes": ["/var/run/docker.sock:/var/run/docker.sock"],
+        }
+    return services
+
 
 def create_rabbitmq():
     return {
@@ -312,7 +341,8 @@ def generate_compose(
     word_reducer_amount,
     total_word_sum_amount,
     average_join_amount,
-    average_filter_amount
+    average_filter_amount,
+    watchdogs=DEFAULT_WATCHDOGS,
 ):
     services = {}
 
@@ -362,6 +392,7 @@ def generate_compose(
     for average_filter_id in range(average_filter_amount):
         services[f"average_filter_{average_filter_id}"] = create_average_filter(average_filter_id, average_filter_amount)
 
+    services.update(create_watchdogs(watchdogs))
     return {
         "services": services,
     }
@@ -370,6 +401,12 @@ def generate_compose(
 def parse_arguments():
     parser = argparse.ArgumentParser(
         description="Genera un docker-compose.yaml parametrizable."
+    )
+    parser.add_argument(
+        "--watchdogs",
+        type=int,
+        default=DEFAULT_WATCHDOGS,
+        help="Cantidad de watchdogs (mínimo 1, por defecto %(default)s).",
     )
 
     parser.add_argument(
@@ -452,6 +489,8 @@ def parse_arguments():
 
 
 def validate_arguments(args):
+    if args.watchdogs <= 0:
+        raise ValueError("--watchdogs debe ser mayor a 0.")
     if args.clients <= 0:
         raise ValueError("--clients debe ser mayor a 0.")
     if args.general_filters <= 0:
@@ -478,12 +517,7 @@ def validate_arguments(args):
 def main():
     args = parse_arguments()
 
-    try:
-        validate_arguments(args)
-    except ValueError as error:
-        print(f"Error: {error}")
-        return
-
+    validate_arguments(args)
     compose = generate_compose(
         clients=args.clients,
         general_filter_workers=args.general_filters,
@@ -495,7 +529,8 @@ def main():
         word_reducer_amount=args.word_reducers,
         total_word_sum_amount=args.total_word_sums,
         average_join_amount=args.average_joins,
-        average_filter_amount=args.average_filters
+        average_filter_amount=args.average_filters,
+        watchdogs=args.watchdogs,
     )
 
     output_file = Path("docker-compose.yaml")
@@ -512,4 +547,7 @@ def main():
     print(f"Clientes: {args.clients}")
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except ValueError as error:
+        raise SystemExit(f"Error: {error}")
