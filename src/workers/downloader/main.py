@@ -7,6 +7,7 @@ import signal
 from config import Config
 from common import middleware, message_protocol
 from common.utils.coordinator import coordinator_b
+from common.utils.ids import separate_message_id, shard_message_id
 class Downloader:
     def __init__(self):
         self.config = Config()
@@ -52,8 +53,9 @@ class Downloader:
         finally:
             time.sleep(1)  # Small delay to avoid overwhelming the server
 
-    def _process_batch(self, client_id, batch):
-
+    def _process_batch(self, msg_id, batch):
+        client_id, root_id = separate_message_id(msg_id)
+        batch_send = 0
         for item in batch:
             url_image = item.get("image")
             content = self._download(url_image)
@@ -71,8 +73,9 @@ class Downloader:
                 )
 
             self.output_queue_results.send(
-                message_protocol.internal.serialize_results_query_2(client_id, [item])
+                message_protocol.internal.serialize_results_query_2(shard_message_id(client_id, root_id, batch_send), [item])
             )
+            batch_send += 1
         self._sum_total_messages_processed(client_id)
 
     def _process_eof(self, client_id, total_messages):

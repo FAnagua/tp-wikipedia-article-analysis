@@ -7,6 +7,7 @@ from config import Config
 from common import middleware, message_protocol
 from common.utils import filter_common
 from common.utils.coordinator import coordinator_b
+from common.utils.ids import separate_message_id
 from datetime import datetime
 
 FIELDS_RES_QUERY_1 = {
@@ -101,33 +102,36 @@ class GeneralFilter:
 
         return filtered_batch
 
-    def _send_res_query_1(self, client_id, filtered_2020):
+    def _send_res_query_1(self, msg_id, filtered_2020):
         filtered_english = self._filter_english_language(filtered_2020)
         filtered_fields_res_query_1 = filter_common.filter_fields(filtered_english, FIELDS_RES_QUERY_1)
         if len(filtered_fields_res_query_1) > 0:
             self.output_queue_results.send(
                 message_protocol.internal.serialize_results_query_1(
-                    [client_id, filtered_fields_res_query_1]
+                    [msg_id, filtered_fields_res_query_1]
                 )
             )
 
-    def _send_dowloader(self, client_id, filtered_2020):
+    def _send_dowloader(self,client_id, msg_id, filtered_2020):
         filtered_biographies = self._filter_biographies(filtered_2020)
         filtered_fields_query_2 = filter_common.filter_fields(filtered_biographies, FIELDS_QUERY_2)
         if len(filtered_fields_query_2) > 0:
             self.output_queue_downloader.send(
                 message_protocol.internal.serialize_batch(
-                    [client_id, filtered_fields_query_2]
+                    [msg_id, filtered_fields_query_2]
                 )
             )
             self._sum_total_messages_sent_to_downloader(client_id)
 
-    def _process_data(self, client_id, batch):
+    def _process_data(self, msg_id, batch):
+        client_id, _ = separate_message_id(msg_id)
         filtered_2020 = self._filter_date_modified_2020(batch)
 
-        self._send_res_query_1(client_id, filtered_2020)
-        self._send_dowloader(client_id, filtered_2020)
+        self._send_res_query_1(msg_id, filtered_2020)
+        self._send_dowloader(client_id, msg_id, filtered_2020)
         self._sum_total_messages_processed(client_id)
+        # aca tendriamos que persistir el total_messages_processed_by_client y total_messages_sent_to_downloader_by_client 
+        # en un archivo para que si cae el general filter no se pierda la cuenta de los mensajes procesados y enviados al downloader
 
     def _process_eof(self, client_id, total_messages):
         logging.info(f"Received EOF from client {client_id}. Total messages processed: {total_messages}")

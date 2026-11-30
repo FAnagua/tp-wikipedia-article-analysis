@@ -6,6 +6,7 @@ import multiprocessing
 from contextlib import ExitStack
 import message_handler
 from common import middleware, message_protocol
+from common.utils.ids import separate_message_id, shard_message_id
 
 SERVER_HOST = os.environ["SERVER_HOST"]
 SERVER_PORT = int(os.environ["SERVER_PORT"])
@@ -67,7 +68,8 @@ def handle_client_response(client_dict):
                 command, payload,
             )
             if command == message_protocol.constants.InternalCommand.CMD_RESULTS_QUERY_1:
-                client_id, results = payload
+                msg_id, results = payload
+                client_id, _ = separate_message_id(msg_id)
                 external_command = message_protocol.constants.ExternalCommand.CMD_RESULTS_QUERY_1
                 args = (results,)
             elif command == message_protocol.constants.InternalCommand.CMD_END_Q1:
@@ -75,7 +77,8 @@ def handle_client_response(client_dict):
                 external_command = message_protocol.constants.ExternalCommand.CMD_END_Q1
                 args = ()
             elif command == message_protocol.constants.InternalCommand.CMD_RESULTS_QUERY_2:
-                client_id, results = payload
+                msg_id, results = payload
+                client_id, _, _ = separate_message_id(msg_id)
                 external_command = message_protocol.constants.ExternalCommand.CMD_RESULTS_QUERY_2
                 logging.info("Forwarding results Q2 for client %s: %s", client_id, results)
                 args = (results,)
