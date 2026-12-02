@@ -2,6 +2,7 @@ import threading
 import socket
 import logging
 from common.message_protocol import health_protocol
+from common.logging_config import configure_logging
 
 class Health:
     def __init__(self, ping_port, host_health, name):
@@ -15,40 +16,40 @@ class Health:
         self.thread = None
 
     def _health_run(self):
-        logging.info("Healing process started.")
+        logging.debug("Healing process started.")
 
         while not self.stop_running.is_set():
 
             try:
                 data , addr = health_protocol.receive_health_message(self.socket_udp, timeout=5)
             except health_protocol.SocketTimeOutException:
-                logging.warning("Timeout while waiting for health message.")
+                logging.debug("Timeout while waiting for health message.")
                 continue
             except OSError as error:
                 if self.stop_running.is_set():
                     break
-                logging.warning(f"Socket error while receiving health message: {error}")
+                logging.warning("Socket error while receiving health message: %s", error)
                 continue
 
             try:
                 command = health_protocol.deserialize_ping(data)
             except Exception as e:
-                logging.warning(f"Error deserializing health message: {e}")
+                logging.warning("Error deserializing health message: %s", e)
                 continue
 
             try:
                 if command == health_protocol.HealthCommand.CMD_PING:
-                    logging.info(f"Received PING from {addr}. Sending PONG.")
+                    logging.debug("Received PING from %s. Sending PONG.", addr)
                     health_protocol.send_health_message(self.socket_udp, addr, health_protocol.HealthCommand.CMD_PONG, self.name)
                 else:
-                    logging.warning(f"Received unknown command: {command} from {addr}.")
+                    logging.warning("Received unknown command: %s from %s.", command, addr)
             except Exception as e:
-                logging.warning(f"Error sending health message: {e}")
+                logging.warning("Error sending health message: %s", e)
 
         # self.logger.info("Healing process completed.")
 
     def start(self):
-        logging.basicConfig(level=logging.INFO)
+        configure_logging()
         self.thread = threading.Thread(target=self._health_run)
         self.thread.start()
         #self.thread.join()

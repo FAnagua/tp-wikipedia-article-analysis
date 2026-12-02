@@ -92,7 +92,7 @@ def main():
             continue
 
         if not candidates:
-            logging.info("Sin contenedores elegibles en esta ronda")
+            logging.debug("Sin contenedores elegibles en esta ronda")
 
         for service, container_id in rng.sample(candidates, min(limit, len(candidates))):
             try:

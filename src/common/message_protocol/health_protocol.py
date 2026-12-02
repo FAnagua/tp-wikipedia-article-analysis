@@ -18,7 +18,7 @@ def send_health_message(socket_udp: socket.socket, address: tuple, command: Heal
     elif command == HealthCommand.CMD_PONG:
         data = serialize_pong(service_name)
     else:
-        logging.error(f"Invalid command to send: {command}")
+        logging.error("Invalid command to send: %s", command)
         return
 
     socket_udp.sendto(data, address)
@@ -37,7 +37,7 @@ def serialize_ping():
 def deserialize_ping(data):
     command = json.loads(data.decode())[0]
     if command != HealthCommand.CMD_PING:
-        logging.error(f"Invalid command received: {command}")
+        logging.error("Invalid command received: %s", command)
     return command
 
 def serialize_pong(node_name):

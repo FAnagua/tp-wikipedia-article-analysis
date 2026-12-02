@@ -1,3 +1,4 @@
+from common.logging_config import configure_logging
 import os
 import threading
 import logging
@@ -59,14 +60,16 @@ class EntityWorker:
 
     def _on_leader_elected(self, leader_id: int) -> None:
         with self.lock:
+            if self.current_leader_id == leader_id:
+                return
             self.current_leader_id = leader_id
         # role = "LÍDER" if leader_id == ID else "SEGUIDOR"
         # logging.info(f"[{MY_KEY}] Rol actual: {role} (líder={BULLY_PREFIX}_{leader_id})")
         if leader_id == ID:
-            logging.info(f"[{MY_KEY}] Soy el líder. Iniciando HealthMonitor.")
+            logging.info("[%s] Soy el líder. Iniciando HealthMonitor.", MY_KEY)
             self.health_monitor.start()
         else:
-            logging.info(f"[{MY_KEY}] No soy el líder. Deteniendo HealthMonitor si estaba corriendo.")
+            logging.info("[%s] No soy el líder. Deteniendo HealthMonitor si estaba corriendo.", MY_KEY)
             self.health_monitor.stop()
 
     def _handle_shutdown_signal(self, signum, _frame) -> None:
@@ -74,8 +77,8 @@ class EntityWorker:
         self.stop_requested.set()
 
     def run(self) -> None:
-        logging.basicConfig(level=logging.INFO)
-        logging.info(f"[{MY_KEY}] Arrancando en grupo {ALL_KEYS}")
+        configure_logging()
+        logging.info("[%s] Watchdog started. Peers: %s", MY_KEY, ALL_KEYS)
         signal.signal(signal.SIGINT, self._handle_shutdown_signal)
         signal.signal(signal.SIGTERM, self._handle_shutdown_signal)
         try:
@@ -85,7 +88,7 @@ class EntityWorker:
         finally:
             if self.shutdown_signal is not None:
                 logging.info(
-                    f"[{MY_KEY}] Deteniendo watchdog por {self.shutdown_signal}."
+                    "[%s] Deteniendo watchdog por %s.", MY_KEY, self.shutdown_signal
                 )
             self.close()
 

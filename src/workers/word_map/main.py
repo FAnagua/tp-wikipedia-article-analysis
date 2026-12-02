@@ -5,6 +5,7 @@ import threading
 import signal
 
 from config import Config
+from common.logging_config import configure_logging
 from common import message_protocol, middleware
 from collections import defaultdict
 from common.utils.coordinator import coordinator_b
@@ -65,7 +66,7 @@ class WordMap:
                 self._sum_total_messages_sent_to_reducers(client_id)
 
     def _process_batch(self,client_id ,batch):
-        #logging.info(f"Processing batch for client_id: {client_id}, batch size: {len(batch)}")
+        #logging.debug(f"Processing batch for client_id: {client_id}, batch size: {len(batch)}")
         for item in batch:
             language = item.get("in_language")
 
@@ -78,6 +79,7 @@ class WordMap:
         self._sum_total_messages_processed(client_id)
 
     def _process_eof(self, client_id, total_messages):
+        logging.info("WordMap %s received EOF for client %s (%s batches)", self.config.ID, client_id, total_messages)
         self.coordinator.begin(client_id, total_messages)
 
     def _flush_client(self, client_id: int):
@@ -114,13 +116,13 @@ class WordMap:
             return self.total_messages_sent_to_reducers_by_client.get(client_id, 0)
 
     def _release_resources(self, client_id):
-        logging.info(f"WordMap {self.config.ID}: Releasing resources for client {client_id}.")
+        logging.debug("WordMap %s: Releasing resources for client %s.", self.config.ID, client_id)
         self.total_messages_processed_by_client.pop(client_id, None)
         self.total_messages_sent_to_reducers_by_client.pop(client_id, None)
 
     def _on_final(self, client_id, total_messages_send):
         self._release_resources(client_id)
-        logging.info(f"WordMap {self.config.ID}: Final coordination for client {client_id}. Total messages sent to reducers: {total_messages_send}")
+        logging.debug("WordMap %s: Final coordination for client %s. Total messages sent to reducers: %s", self.config.ID, client_id, total_messages_send)
         index_rand_renducer = random.randint(0, self.config.REDUCER_AMOUNT - 1)
         self.data_ouput_exchange[index_rand_renducer].send(
             message_protocol.internal.serialize_eof([client_id, total_messages_send]) 
@@ -129,33 +131,33 @@ class WordMap:
     def start(self):
         thread_coordination = threading.Thread(target=self.coordinator.start_consuming)
         thread_coordination.start()
-        logging.info("WordMap started and waiting for messages...")
+        logging.info("WordMap %s started", self.config.ID)
         self.input_queue.start_consuming(self.process_data)
         thread_coordination.join()
 
     def handle_sigterm(self, signum, frame):
-        logging.info(f"Received SIGTERM for WordMap {self.config.ID}. Stopping...")
+        logging.debug("Received SIGTERM for WordMap %s. Stopping...", self.config.ID)
         self.input_queue.stop_consuming()
         self.coordinator.stop_consuming_threadsafe()
-        # logging.info(f"WordMap {self.config.ID} stopped.")
+        # logging.debug(f"WordMap {self.config.ID} stopped.")
 
     def close(self):
         self.coordinator.close()
         try:
             self.input_queue.close()
         except Exception as e:
-            logging.error(f"Error occurred while closing WordMap {self.config.ID}: {e}")
+            logging.error("Error occurred while closing WordMap %s: %s", self.config.ID, e)
 
         for exchange in self.data_ouput_exchange:
             try:
                 exchange.close()
             except Exception as e:
-                logging.error(f"Error occurred while closing data output exchange for WordMap {self.config.ID}: {e}")
+                logging.error("Error occurred while closing data output exchange for WordMap %s: %s", self.config.ID, e)
         
-        logging.info(f"WordMap {self.config.ID} closed all resources.")
+        logging.debug("WordMap %s closed all resources.", self.config.ID)
 
 def main() -> int:
-    logging.basicConfig(level=logging.INFO)
+    configure_logging()
 
     word_map = WordMap()
     signal.signal(signal.SIGTERM, word_map.handle_sigterm)

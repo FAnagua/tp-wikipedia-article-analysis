@@ -3,14 +3,16 @@ PWD := $(shell pwd)
 COMPOSE := docker compose -f docker-compose.yaml
 COMPOSE_WITH_CHAOS := $(COMPOSE) -f docker-compose.chaos.yaml --profile chaos
 
+export LOG_LEVEL ?= INFO
+
 up: COMPOSE_UP := $(COMPOSE)
 up-chaos: COMPOSE_UP := $(COMPOSE_WITH_CHAOS)
 
 up up-chaos:
 	mkdir -p output
 	find output -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
-	COMPOSE_HTTP_TIMEOUT=300 $(COMPOSE_UP) up --build --remove-orphans --detach
-	$(COMPOSE_UP) logs --follow
+	$(COMPOSE_UP) build --quiet
+	COMPOSE_HTTP_TIMEOUT=300 $(COMPOSE_UP) up --remove-orphans
 .PHONY: up up-chaos
 
 down:

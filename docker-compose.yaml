@@ -1,4 +1,566 @@
 services:
+  rabbitmq:
+    build:
+      context: ./src/Rabbitmq
+      dockerfile: Dockerfile
+    container_name: rabbitmq
+    healthcheck:
+      interval: 5s
+      retries: 10
+      start_period: 50s
+      test: rabbitmq-diagnostics check_port_connectivity
+      timeout: 3s
+    ports:
+    - 5672:5672
+    - 15672:15672
+  gateway:
+    build:
+      context: ./src/
+      dockerfile: gateway/Dockerfile
+    container_name: gateway
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+    - INPUT_QUEUE=results_queue
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - MOM_HOST=rabbitmq
+    - OUTPUT_QUEUE_QUERY_1_2=input_queue_1_2
+    - OUTPUT_QUEUE_QUERY_3_4_5=input_queue_3_4_5
+    - PYTHONUNBUFFERED=1
+    - SERVER_HOST=gateway
+    - SERVER_PORT=9090
+  client_0:
+    build:
+      context: ./src/
+      dockerfile: client/Dockerfile
+    container_name: client_0
+    depends_on:
+    - gateway
+    environment:
+    - INPUT_DIR=/input
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - MAX_INPUT_FILES=${MAX_INPUT_FILES:-}
+    - OUTPUT_FILE_Q1=/output/output_q1_0.csv
+    - OUTPUT_FILE_Q2=/output/output_q2_0.csv
+    - OUTPUT_FILE_Q3=/output/output_q3_0.csv
+    - OUTPUT_FILE_Q4=/output/output_q4_0.csv
+    - OUTPUT_FILE_Q5=/output/output_q5_0.csv
+    - PATH_TO_IMAGES=/output/images/client_0
+    - PYTHONUNBUFFERED=1
+    - SERVER_HOST=gateway
+    - SERVER_PORT=9090
+    - BATCH_SIZE=1000
+    volumes:
+    - ./input:/input
+    - ./output:/output
+  general_filter_0:
+    build:
+      context: ./src/
+      dockerfile: workers/general_filter/Dockerfile
+    container_name: general_filter_0
+    depends_on:
+    - gateway
+    environment:
+    - ID=0
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE_QUERY_1_2=input_queue_1_2
+    - OUTPUT_QUEUE_RESULTS=results_queue
+    - OUTPUT_QUEUE_DOWNLOADER=input_queue_downloader
+    - GENERAL_FILTER_AMOUNT=3
+    - GENERAL_FILTER_PREFIX=general_filter
+    - PYTHONUNBUFFERED=1
+  general_filter_1:
+    build:
+      context: ./src/
+      dockerfile: workers/general_filter/Dockerfile
+    container_name: general_filter_1
+    depends_on:
+    - gateway
+    environment:
+    - ID=1
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE_QUERY_1_2=input_queue_1_2
+    - OUTPUT_QUEUE_RESULTS=results_queue
+    - OUTPUT_QUEUE_DOWNLOADER=input_queue_downloader
+    - GENERAL_FILTER_AMOUNT=3
+    - GENERAL_FILTER_PREFIX=general_filter
+    - PYTHONUNBUFFERED=1
+  general_filter_2:
+    build:
+      context: ./src/
+      dockerfile: workers/general_filter/Dockerfile
+    container_name: general_filter_2
+    depends_on:
+    - gateway
+    environment:
+    - ID=2
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE_QUERY_1_2=input_queue_1_2
+    - OUTPUT_QUEUE_RESULTS=results_queue
+    - OUTPUT_QUEUE_DOWNLOADER=input_queue_downloader
+    - GENERAL_FILTER_AMOUNT=3
+    - GENERAL_FILTER_PREFIX=general_filter
+    - PYTHONUNBUFFERED=1
+  stopwords_filter_0:
+    build:
+      context: ./src/
+      dockerfile: workers/stopwords_filter/Dockerfile
+    container_name: stopwords_filter_0
+    depends_on:
+    - gateway
+    environment:
+    - ID=0
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=input_queue_3_4_5
+    - OUTPUT_QUEUE_QUERY_3=queue_query_3
+    - OUTPUT_QUEUE_QUERY_4=queue_query_4
+    - OUTPUT_QUEUE_QUERY_5=queue_query_5
+    - PYTHONUNBUFFERED=1
+  stopwords_filter_1:
+    build:
+      context: ./src/
+      dockerfile: workers/stopwords_filter/Dockerfile
+    container_name: stopwords_filter_1
+    depends_on:
+    - gateway
+    environment:
+    - ID=1
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=input_queue_3_4_5
+    - OUTPUT_QUEUE_QUERY_3=queue_query_3
+    - OUTPUT_QUEUE_QUERY_4=queue_query_4
+    - OUTPUT_QUEUE_QUERY_5=queue_query_5
+    - PYTHONUNBUFFERED=1
+  stopwords_filter_2:
+    build:
+      context: ./src/
+      dockerfile: workers/stopwords_filter/Dockerfile
+    container_name: stopwords_filter_2
+    depends_on:
+    - gateway
+    environment:
+    - ID=2
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=input_queue_3_4_5
+    - OUTPUT_QUEUE_QUERY_3=queue_query_3
+    - OUTPUT_QUEUE_QUERY_4=queue_query_4
+    - OUTPUT_QUEUE_QUERY_5=queue_query_5
+    - PYTHONUNBUFFERED=1
+  downloader_0:
+    build:
+      context: ./src/
+      dockerfile: workers/downloader/Dockerfile
+    container_name: downloader_0
+    depends_on:
+    - gateway
+    environment:
+    - ID=0
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE_DOWNLOADER=input_queue_downloader
+    - OUTPUT_QUEUE_RESULTS=results_queue
+    - DOWNLOADER_AMOUNT=3
+    - DOWNLOADER_PREFIX=downloader
+    - PYTHONUNBUFFERED=1
+  downloader_1:
+    build:
+      context: ./src/
+      dockerfile: workers/downloader/Dockerfile
+    container_name: downloader_1
+    depends_on:
+    - gateway
+    environment:
+    - ID=1
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE_DOWNLOADER=input_queue_downloader
+    - OUTPUT_QUEUE_RESULTS=results_queue
+    - DOWNLOADER_AMOUNT=3
+    - DOWNLOADER_PREFIX=downloader
+    - PYTHONUNBUFFERED=1
+  downloader_2:
+    build:
+      context: ./src/
+      dockerfile: workers/downloader/Dockerfile
+    container_name: downloader_2
+    depends_on:
+    - gateway
+    environment:
+    - ID=2
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE_DOWNLOADER=input_queue_downloader
+    - OUTPUT_QUEUE_RESULTS=results_queue
+    - DOWNLOADER_AMOUNT=3
+    - DOWNLOADER_PREFIX=downloader
+    - PYTHONUNBUFFERED=1
+  sum_0:
+    build:
+      context: ./src/
+      dockerfile: workers/repeated_word_sum/Dockerfile
+    container_name: sum_0
+    depends_on:
+    - gateway
+    environment:
+    - AGGREGATION_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - AGGREGATION_PREFIX=aggregation
+    - ID=0
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=queue_query_4
+    - SUM_AMOUNT=3
+    - SUM_PREFIX=sum
+    - PYTHONUNBUFFERED=1
+  sum_1:
+    build:
+      context: ./src/
+      dockerfile: workers/repeated_word_sum/Dockerfile
+    container_name: sum_1
+    depends_on:
+    - gateway
+    environment:
+    - AGGREGATION_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - AGGREGATION_PREFIX=aggregation
+    - ID=1
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=queue_query_4
+    - SUM_AMOUNT=3
+    - SUM_PREFIX=sum
+    - PYTHONUNBUFFERED=1
+  sum_2:
+    build:
+      context: ./src/
+      dockerfile: workers/repeated_word_sum/Dockerfile
+    container_name: sum_2
+    depends_on:
+    - gateway
+    environment:
+    - AGGREGATION_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - AGGREGATION_PREFIX=aggregation
+    - ID=2
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=queue_query_4
+    - SUM_AMOUNT=3
+    - SUM_PREFIX=sum
+    - PYTHONUNBUFFERED=1
+  aggregation_0:
+    build:
+      context: ./src/
+      dockerfile: workers/word_aggregator/Dockerfile
+    container_name: aggregation_0
+    depends_on:
+    - gateway
+    environment:
+    - AGGREGATION_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - AGGREGATION_PREFIX=aggregation
+    - ID=0
+    - MOM_HOST=rabbitmq
+    - OUTPUT_QUEUE=results_queue
+    - SUM_AMOUNT=3
+    - TOP_SIZE=20
+    - PYTHONUNBUFFERED=1
+  aggregation_1:
+    build:
+      context: ./src/
+      dockerfile: workers/word_aggregator/Dockerfile
+    container_name: aggregation_1
+    depends_on:
+    - gateway
+    environment:
+    - AGGREGATION_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - AGGREGATION_PREFIX=aggregation
+    - ID=1
+    - MOM_HOST=rabbitmq
+    - OUTPUT_QUEUE=results_queue
+    - SUM_AMOUNT=3
+    - TOP_SIZE=20
+    - PYTHONUNBUFFERED=1
+  aggregation_2:
+    build:
+      context: ./src/
+      dockerfile: workers/word_aggregator/Dockerfile
+    container_name: aggregation_2
+    depends_on:
+    - gateway
+    environment:
+    - AGGREGATION_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - AGGREGATION_PREFIX=aggregation
+    - ID=2
+    - MOM_HOST=rabbitmq
+    - OUTPUT_QUEUE=results_queue
+    - SUM_AMOUNT=3
+    - TOP_SIZE=20
+    - PYTHONUNBUFFERED=1
+  word_map_0:
+    build:
+      context: ./src/
+      dockerfile: workers/word_map/Dockerfile
+    container_name: word_map_0
+    depends_on:
+    - gateway
+    environment:
+    - ID=0
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=queue_query_3
+    - MAP_AMOUNT=3
+    - MAP_PREFIX=word_map
+    - BATCH_SIZE=1000
+    - REDUCER_PREFIX=word_reducer
+    - REDUCER_AMOUNT=3
+    - PYTHONUNBUFFERED=1
+  word_map_1:
+    build:
+      context: ./src/
+      dockerfile: workers/word_map/Dockerfile
+    container_name: word_map_1
+    depends_on:
+    - gateway
+    environment:
+    - ID=1
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=queue_query_3
+    - MAP_AMOUNT=3
+    - MAP_PREFIX=word_map
+    - BATCH_SIZE=1000
+    - REDUCER_PREFIX=word_reducer
+    - REDUCER_AMOUNT=3
+    - PYTHONUNBUFFERED=1
+  word_map_2:
+    build:
+      context: ./src/
+      dockerfile: workers/word_map/Dockerfile
+    container_name: word_map_2
+    depends_on:
+    - gateway
+    environment:
+    - ID=2
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=queue_query_3
+    - MAP_AMOUNT=3
+    - MAP_PREFIX=word_map
+    - BATCH_SIZE=1000
+    - REDUCER_PREFIX=word_reducer
+    - REDUCER_AMOUNT=3
+    - PYTHONUNBUFFERED=1
+  word_reducer_0:
+    build:
+      context: ./src/
+      dockerfile: workers/word_reducer/Dockerfile
+    container_name: word_reducer_0
+    depends_on:
+    - gateway
+    environment:
+    - ID=0
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - MOM_HOST=rabbitmq
+    - OUTPUT_QUEUE=results_queue
+    - REDUCER_PREFIX=word_reducer
+    - REDUCER_AMOUNT=3
+    - MAP_AMOUNT=3
+    - PYTHONUNBUFFERED=1
+  word_reducer_1:
+    build:
+      context: ./src/
+      dockerfile: workers/word_reducer/Dockerfile
+    container_name: word_reducer_1
+    depends_on:
+    - gateway
+    environment:
+    - ID=1
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - MOM_HOST=rabbitmq
+    - OUTPUT_QUEUE=results_queue
+    - REDUCER_PREFIX=word_reducer
+    - REDUCER_AMOUNT=3
+    - MAP_AMOUNT=3
+    - PYTHONUNBUFFERED=1
+  word_reducer_2:
+    build:
+      context: ./src/
+      dockerfile: workers/word_reducer/Dockerfile
+    container_name: word_reducer_2
+    depends_on:
+    - gateway
+    environment:
+    - ID=2
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - MOM_HOST=rabbitmq
+    - OUTPUT_QUEUE=results_queue
+    - REDUCER_PREFIX=word_reducer
+    - REDUCER_AMOUNT=3
+    - MAP_AMOUNT=3
+    - PYTHONUNBUFFERED=1
+  total_word_sum_0:
+    build:
+      context: ./src/
+      dockerfile: workers/total_word_sum/Dockerfile
+    container_name: total_word_sum_0
+    depends_on:
+    - gateway
+    environment:
+    - AVERAGE_JOIN_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - AVERAGE_JOIN_PREFIX=average_join
+    - ID=0
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=queue_query_5
+    - OUTPUT_QUEUE_2021=input_queue_average_filter
+    - TOTAL_WORD_SUM_AMOUNT=3
+    - TOTAL_WORD_SUM_PREFIX=total_word_sum
+    - PYTHONUNBUFFERED=1
+  total_word_sum_1:
+    build:
+      context: ./src/
+      dockerfile: workers/total_word_sum/Dockerfile
+    container_name: total_word_sum_1
+    depends_on:
+    - gateway
+    environment:
+    - AVERAGE_JOIN_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - AVERAGE_JOIN_PREFIX=average_join
+    - ID=1
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=queue_query_5
+    - OUTPUT_QUEUE_2021=input_queue_average_filter
+    - TOTAL_WORD_SUM_AMOUNT=3
+    - TOTAL_WORD_SUM_PREFIX=total_word_sum
+    - PYTHONUNBUFFERED=1
+  total_word_sum_2:
+    build:
+      context: ./src/
+      dockerfile: workers/total_word_sum/Dockerfile
+    container_name: total_word_sum_2
+    depends_on:
+    - gateway
+    environment:
+    - AVERAGE_JOIN_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - AVERAGE_JOIN_PREFIX=average_join
+    - ID=2
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=queue_query_5
+    - OUTPUT_QUEUE_2021=input_queue_average_filter
+    - TOTAL_WORD_SUM_AMOUNT=3
+    - TOTAL_WORD_SUM_PREFIX=total_word_sum
+    - PYTHONUNBUFFERED=1
+  average_join_0:
+    build:
+      context: ./src/
+      dockerfile: workers/average_join/Dockerfile
+    container_name: average_join_0
+    depends_on:
+    - gateway
+    environment:
+    - AVERAGE_JOIN_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - AVERAGE_JOIN_PREFIX=average_join
+    - ID=0
+    - MOM_HOST=rabbitmq
+    - OUTPUT_QUEUE=input_queue_average_filter
+    - TOTAL_WORD_SUM_AMOUNT=3
+    - TOTAL_WORD_SUM_PREFIX=total_word_sum
+    - PYTHONUNBUFFERED=1
+  average_join_1:
+    build:
+      context: ./src/
+      dockerfile: workers/average_join/Dockerfile
+    container_name: average_join_1
+    depends_on:
+    - gateway
+    environment:
+    - AVERAGE_JOIN_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - AVERAGE_JOIN_PREFIX=average_join
+    - ID=1
+    - MOM_HOST=rabbitmq
+    - OUTPUT_QUEUE=input_queue_average_filter
+    - TOTAL_WORD_SUM_AMOUNT=3
+    - TOTAL_WORD_SUM_PREFIX=total_word_sum
+    - PYTHONUNBUFFERED=1
+  average_join_2:
+    build:
+      context: ./src/
+      dockerfile: workers/average_join/Dockerfile
+    container_name: average_join_2
+    depends_on:
+    - gateway
+    environment:
+    - AVERAGE_JOIN_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - AVERAGE_JOIN_PREFIX=average_join
+    - ID=2
+    - MOM_HOST=rabbitmq
+    - OUTPUT_QUEUE=input_queue_average_filter
+    - TOTAL_WORD_SUM_AMOUNT=3
+    - TOTAL_WORD_SUM_PREFIX=total_word_sum
+    - PYTHONUNBUFFERED=1
+  average_filter_0:
+    build:
+      context: ./src/
+      dockerfile: workers/average_filter/Dockerfile
+    container_name: average_filter_0
+    depends_on:
+    - gateway
+    environment:
+    - AVERAGE_FILTER_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - AVERAGE_FILTER_PREFIX=average_filter
+    - ID=0
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=input_queue_average_filter
+    - OUTPUT_QUEUE=results_queue
+    - PYTHONUNBUFFERED=1
+    - BATCH_SIZE=1000
+  average_filter_1:
+    build:
+      context: ./src/
+      dockerfile: workers/average_filter/Dockerfile
+    container_name: average_filter_1
+    depends_on:
+    - gateway
+    environment:
+    - AVERAGE_FILTER_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - AVERAGE_FILTER_PREFIX=average_filter
+    - ID=1
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=input_queue_average_filter
+    - OUTPUT_QUEUE=results_queue
+    - PYTHONUNBUFFERED=1
+    - BATCH_SIZE=1000
+  average_filter_2:
+    build:
+      context: ./src/
+      dockerfile: workers/average_filter/Dockerfile
+    container_name: average_filter_2
+    depends_on:
+    - gateway
+    environment:
+    - AVERAGE_FILTER_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    - AVERAGE_FILTER_PREFIX=average_filter
+    - ID=2
+    - MOM_HOST=rabbitmq
+    - INPUT_QUEUE=input_queue_average_filter
+    - OUTPUT_QUEUE=results_queue
+    - PYTHONUNBUFFERED=1
+    - BATCH_SIZE=1000
   bully_node_0:
     build:
       context: ./src/
@@ -6,6 +568,7 @@ services:
     container_name: bully_node_0
     environment:
     - ID=0
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - BULLY_AMOUNT=3
     - BULLY_PREFIX=bully_node
     - BULLY_BASE_PORT=9100
@@ -25,6 +588,7 @@ services:
     container_name: bully_node_1
     environment:
     - ID=1
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - BULLY_AMOUNT=3
     - BULLY_PREFIX=bully_node
     - BULLY_BASE_PORT=9100
@@ -44,6 +608,7 @@ services:
     container_name: bully_node_2
     environment:
     - ID=2
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - BULLY_AMOUNT=3
     - BULLY_PREFIX=bully_node
     - BULLY_BASE_PORT=9100
