@@ -5,6 +5,7 @@ import threading
 import signal
 
 from config import Config
+from common.logging_config import configure_logging
 from common import middleware, message_protocol
 from common.utils import filter_common
 from common.utils.coordinator import coordinator_b
@@ -201,7 +202,7 @@ class GeneralFilter:
         client_id = str(client_id)
         total_messages = int(total_messages)
 
-        logging.info("Received EOF for client %s. Expected messages: %s", client_id, total_messages)
+        logging.info("GeneralFilter %s received EOF for client %s (%s batches)", self.config.ID, client_id, total_messages)
 
         self.event_logger.log("EOF", client_id, total_messages)
 
@@ -257,7 +258,7 @@ class GeneralFilter:
         return 0
 
     def _release_resources(self, client_id):
-        logging.info(f"General Filter {self.config.ID}: Releasing resources for client {client_id}.")
+        logging.debug("General Filter %s: Releasing resources for client %s.", self.config.ID, client_id)
         # self.total_messages_processed_by_client.pop(client_id, None)
         # self.total_messages_sent_to_downloader_by_client.pop(client_id, None)
 
@@ -285,7 +286,7 @@ class GeneralFilter:
             self.coordinator.begin(client_id, int(total_messages))
 
     def start(self):
-        logging.info(f"General Filter {self.config.ID} started")
+        logging.info("GeneralFilter %s started", self.config.ID)
         thread_coordination = threading.Thread(target=self.coordinator.start_consuming)
         thread_coordination.start()
         self._resume_pending_eofs()
@@ -293,30 +294,30 @@ class GeneralFilter:
         thread_coordination.join()
 
     def handle_sigterm(self, signum, frame):
-        logging.info(f"Received SIGTERM for general filter {self.config.ID}. Stopping...")
+        logging.debug("Received SIGTERM for general filter %s. Stopping...", self.config.ID)
         self.input_queue_query_1_2.stop_consuming()
         self.coordinator.stop_consuming_threadsafe()
 
-        #logging.info(f"General Filter {self.config.ID} stopped.")
+        #logging.debug(f"General Filter {self.config.ID} stopped.")
 
     def close(self):
         self.coordinator.close()
         try:
             self.input_queue_query_1_2.close()
         except Exception as e:
-            logging.error(f"Error occurred while closing input queue: {e}")
+            logging.error("Error occurred while closing input queue: %s", e)
         try:
             self.output_queue_results.close()
         except Exception as e:
-            logging.error(f"Error occurred while closing output queue results: {e}")
+            logging.error("Error occurred while closing output queue results: %s", e)
         try:
             self.output_queue_downloader.close()
         except Exception as e:
-            logging.error(f"Error occurred while closing output queue downloader: {e}")
-        logging.info(f"General Filter {self.config.ID} closed all resources.")
+            logging.error("Error occurred while closing output queue downloader: %s", e)
+        logging.debug("General Filter %s closed all resources.", self.config.ID)
 
 def main() -> int:
-    logging.basicConfig(level=logging.INFO)
+    configure_logging()
 
     general_filter = GeneralFilter()
     signal.signal(signal.SIGTERM, general_filter.handle_sigterm)

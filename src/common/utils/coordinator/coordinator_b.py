@@ -72,7 +72,7 @@ class CoordinatorB:
                 )
 
     def begin(self, client_id, expected_total):
-        logging.info(f"CoordinatorB: Begin coordination for client {client_id} with expected total {expected_total}")
+        logging.debug("CoordinatorB: Begin coordination for client %s with expected total %s", client_id, expected_total)
         with self._data_lock:
             self._expected_totals_by_client[client_id] = expected_total
             # self._reports_by_client[client_id] = []
@@ -115,8 +115,8 @@ class CoordinatorB:
             self.control_publisher_exchange.send_to(coodinator_id, message)
 
     def handle_report_count_recv(self, sender_id, client_id, count):
-        with self._data_lock: # CUIDADO
-            responses_client = self._reports_recv_by_client.setdefault(client_id, {}) # creo que esto no necesita lock porque es un dict de dicts y cada cliente es independiente
+        with self._data_lock:
+            responses_client = self._reports_recv_by_client.setdefault(client_id, {})
             responses_client[sender_id] = count
             retry = True
 
@@ -132,12 +132,12 @@ class CoordinatorB:
                 self._expected_totals_by_client.pop(client_id, None)
                 retry = False
 
-            if retry:
-                #logging.info(f"Retraying count coordination for client {client_id}. Total count {total_count} does not match expected total {expected_total}.")
-                self.request_count_recv(client_id)
-            else:
-                logging.info(f"Finished coordination for client {client_id}. Total count matches expected total.")
-                self.on_count_confirmed(client_id)
+        if retry:
+            logging.debug("Retraying count coordination for client %s. Total count %s does not match expected total %s.", client_id, total_count, expected_total)
+            self.request_count_recv(client_id)
+        else:
+            logging.debug("Finished coordination for client %s. Total count matches expected total.", client_id)
+            self.on_count_confirmed(client_id)
 
     def handle_query_count_send(self, coodinator_id, client_id): # aca estoy seguro que voy a enviar todos los q envie y no me queda ninguno
         local_count_send = self._get_local_count_message_send(client_id)
@@ -227,4 +227,3 @@ class CoordinatorB:
             logging.error(
                 "Error occurred while closing control consumer exchange: %s", e
             )
-    

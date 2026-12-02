@@ -36,7 +36,7 @@ class Coordinator:
         participantes mediante QUERY_COUNT o finaliza directamente si ya
         cuenta con todos los reportes.
         """
-        logging.info(
+        logging.debug(
             "Starting coordination for %s, expecting %s messages",
             client_id,
             expected_total,
@@ -154,7 +154,7 @@ class Coordinator:
         if accumulated_total == expected_total:
             del self._reports_by_client[client_id]
             del self._expected_totals_by_client[client_id]
-            logging.info(
+            logging.debug(
                 "Coordination complete for %s (%s messages)",
                 client_id,
                 accumulated_total,
@@ -162,8 +162,8 @@ class Coordinator:
 
             return message_protocol.internal.serialize_control_message([self.FINAL_EOF, [self.self_key, client_id]])
 
-        logging.warning(
-            "Not all messages for %s have been processed: %s/%s. Retrying",
+        logging.debug(
+            "Coordination retry for %s: processed %s/%s messages",
             client_id,
             accumulated_total,
             expected_total,

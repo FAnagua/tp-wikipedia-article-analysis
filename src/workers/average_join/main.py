@@ -2,6 +2,7 @@ import os
 import logging
 import signal
 
+from common.logging_config import configure_logging
 from common import middleware, message_protocol
 
 ID = int(os.environ["ID"])
@@ -32,7 +33,7 @@ class AverageJoin:
         try:
             self.input_exchange.stop_consuming()
         except Exception as e:
-            logging.error(f"Error occurred while stopping consumption: {e}")
+            logging.error("Error occurred while stopping consumption: %s", e)
 
     def _process_data(self, client_id, words_batch):
         self.received_batches_by_client[client_id] = (
@@ -52,7 +53,7 @@ class AverageJoin:
 
 
     def _process_eof(self, client_id, total_batches):
-        logging.info("Received EOF for client %s. Expected batches: %s", client_id, total_batches)
+        logging.info("AverageJoin %s received EOF for client %s (%s batches)", ID, client_id, total_batches)
 
         self.expected_batches_by_client[client_id] = total_batches
 
@@ -102,7 +103,7 @@ class AverageJoin:
 
     def process_data_messsage(self, message, ack, nack):
         cmd, payload = message_protocol.internal.deserialize(message)
-        print(f"Received message for processing, {message}")
+        logging.debug("Received message for processing: %s", message)
 
         if cmd == message_protocol.constants.ExternalCommand.CMD_BATCH:
             self._process_data(*payload)
@@ -112,22 +113,23 @@ class AverageJoin:
         ack()
 
     def start(self):
+        logging.info("AverageJoin %s started", ID)
         try:
             self.input_exchange.start_consuming(self.process_data_messsage)
         finally:
             try:
                 self.input_exchange.close()
             except Exception as e:
-                logging.error(f"Error occurred while closing input exchange: {e}")
+                logging.error("Error occurred while closing input exchange: %s", e)
 
             try:
                 self.output_queue.close()
             except Exception as e:
-                logging.error(f"Error occurred while closing output queue: {e}")
+                logging.error("Error occurred while closing output queue: %s", e)
 
 
 def main():
-    logging.basicConfig(level=logging.INFO)
+    configure_logging()
     average_join = AverageJoin()
     average_join.start()
     return 0

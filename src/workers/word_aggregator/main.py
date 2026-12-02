@@ -4,6 +4,7 @@ import bisect
 import signal
 import heapq
 
+from common.logging_config import configure_logging
 from common import middleware, message_protocol
 from common.utils import word_item
 
@@ -36,10 +37,10 @@ class WordsAggregator:
         try:
             self.input_exchange.stop_consuming()
         except Exception as e:
-            logging.error(f"Error occurred while stopping consumption: {e}")
+            logging.error("Error occurred while stopping consumption: %s", e)
 
     def _process_data(self, client_id, words_batch):    
-        logging.info("Processing data message")
+        logging.debug("Processing data message")
 
         if client_id not in self.word_counts_by_client:
             self.word_counts_by_client[client_id] = {}
@@ -58,10 +59,16 @@ class WordsAggregator:
         bisect.insort(client_top, word_item.WordItem(word, amount))
 
     def _process_eof(self, client_id):
-        logging.info(f"Received EOF for client {client_id}")
-
         self.eofs_count_by_client[client_id] = (
             self.eofs_count_by_client.get(client_id, 0) + 1
+        )
+
+        logging.debug(
+            "WordAggregator %s received EOF %s/%s for client %s",
+            ID,
+            self.eofs_count_by_client[client_id],
+            SUM_AMOUNT,
+            client_id,
         )
 
         if self.eofs_count_by_client[client_id] != SUM_AMOUNT:
@@ -79,8 +86,8 @@ class WordsAggregator:
 
         message = [client_id, word_top]
 
-        logging.info(
-            f"Top {TOP_SIZE} words for client {client_id}: {word_top}"
+        logging.debug(
+            "Top %s words for client %s: %s", TOP_SIZE, client_id, word_top
         )
 
         self.output_queue.send(
@@ -90,6 +97,7 @@ class WordsAggregator:
         self.output_queue.send(
             message_protocol.internal.serialize_end_q4(client_id)
         )
+        logging.info("WordAggregator %s received all %s EOFs and finished client %s", ID, SUM_AMOUNT, client_id)
 
     def process_data_messsage(self, message, ack, nack):
         cmd, payload = message_protocol.internal.deserialize(message)
@@ -102,22 +110,23 @@ class WordsAggregator:
         ack()
 
     def start(self):
+        logging.info("WordAggregator %s started", ID)
         try:
             self.input_exchange.start_consuming(self.process_data_messsage)
         finally:
             try:
                 self.input_exchange.close()
             except Exception as e:
-                logging.error(f"Error occurred while closing input exchange: {e}")
+                logging.error("Error occurred while closing input exchange: %s", e)
 
             try:
                 self.output_queue.close()
             except Exception as e:
-                logging.error(f"Error occurred while closing output queue: {e}")
+                logging.error("Error occurred while closing output queue: %s", e)
 
 
 def main():
-    logging.basicConfig(level=logging.INFO)
+    configure_logging()
     words_aggregator = WordsAggregator()
     words_aggregator.start()
     return 0

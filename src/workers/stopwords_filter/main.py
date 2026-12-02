@@ -2,6 +2,7 @@ import logging
 import os, re, nltk
 import signal
 
+from common.logging_config import configure_logging
 from common import middleware, message_protocol
 from common.utils.filter_common import filter_fields
 
@@ -77,10 +78,10 @@ class StopWordsFilter:
             self.output_queue_q4.send(message_protocol.internal.serialize_batch(msg_q4))
             self.output_queue_q5.send(message_protocol.internal.serialize_batch(msg_q5))
 
-            logging.info("Lote procesado y distribuido a las colas de las queries 3, 4 y 5 con éxito.")
+            logging.debug("Lote procesado y distribuido a las colas de las queries 3, 4 y 5 con éxito.")
             
         except Exception as e:
-            logging.error(f"Error procesando el mensaje: {e}")
+            logging.error("Error procesando el mensaje: %s", e)
         return
     
     def _process_eof(self, client_id, total_batches):
@@ -88,10 +89,10 @@ class StopWordsFilter:
             self.output_queue_q3.send(message_protocol.internal.serialize_eof([client_id, total_batches]))
             self.output_queue_q4.send(message_protocol.internal.serialize_eof([client_id, total_batches]))
             self.output_queue_q5.send(message_protocol.internal.serialize_eof([client_id, total_batches]))
-            logging.info("EoF procesado y distribuido a las colas de las queries 3, 4 y 5 con éxito.")
+            logging.info("StopWordsFilter forwarded EOF for client %s to queries 3, 4, and 5", client_id)
                 
         except Exception as e:
-            logging.error(f"Error procesando el EOF: {e}")
+            logging.error("Error procesando el EOF: %s", e)
         return
     
     def process_data_messsage(self, message, ack, nack):
@@ -103,14 +104,14 @@ class StopWordsFilter:
         ack()
 
     def _signal_handler(self, signum, frame):
-        logging.info(f"Signal {signum} received. Stopping StopWordsFilter worker...")
+        logging.debug("Signal %s received. Stopping StopWordsFilter worker...", signum)
         try:
             self.input_queue.stop_consuming()
         except Exception as e:
-            logging.error(f"Error occurred while stopping input queue: {e}")
+            logging.error("Error occurred while stopping input queue: %s", e)
 
     def start(self):
-        logging.info("Starting StopWordsFilter worker...")
+        logging.info("StopWordsFilter started")
 
         signal.signal(signal.SIGTERM, self._signal_handler)
         signal.signal(signal.SIGINT, self._signal_handler)
@@ -121,22 +122,22 @@ class StopWordsFilter:
             try:
                 self.input_queue.close()
             except Exception as e:
-                logging.error(f"Error occurred while closing input queue: {e}")
+                logging.error("Error occurred while closing input queue: %s", e)
             try:
                 self.output_queue_q3.close()
             except Exception as e:
-                logging.error(f"Error occurred while closing output queue q3: {e}")
+                logging.error("Error occurred while closing output queue q3: %s", e)
             try:
                 self.output_queue_q4.close()
             except Exception as e:
-                logging.error(f"Error occurred while closing output queue q4: {e}")
+                logging.error("Error occurred while closing output queue q4: %s", e)
             try:
                 self.output_queue_q5.close()
             except Exception as e:
-                logging.error(f"Error occurred while closing output queue q5: {e}")
+                logging.error("Error occurred while closing output queue q5: %s", e)
 
 def main():
-    logging.basicConfig(level=logging.INFO)
+    configure_logging()
     stopwords_filter = StopWordsFilter()
     stopwords_filter.start()
     return 0

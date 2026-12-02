@@ -5,6 +5,7 @@ import queue
 import threading
 from asyncio import IncompleteReadError
 
+from common.logging_config import configure_logging
 from common import message_protocol
 from parquet_reader import ParquetReader
 from csv_writer import CsvWriter
@@ -40,16 +41,16 @@ class Client:
         self.numb_images_downloaded = 0
 
     def connect(self) -> None:
-        print(f"Connecting to server at {self.config.SERVER_HOST}:{self.config.SERVER_PORT}...")
+        logging.debug("Connecting to server at %s:%s", self.config.SERVER_HOST, self.config.SERVER_PORT)
         for attempt in range(5):
             try:
                 self.server_socket.connect((self.config.SERVER_HOST, self.config.SERVER_PORT))
-                logging.info(f"Connected to server at {self.config.SERVER_HOST}:{self.config.SERVER_PORT}")
+                logging.info("Connected to server at %s:%s", self.config.SERVER_HOST, self.config.SERVER_PORT)
                 return
             except socket.error as e:
-                logging.error(f"Connection attempt {attempt + 1} failed: {e}")
+                logging.debug("Connection attempt %s failed: %s", attempt + 1, e)
                 if attempt < 4:
-                    logging.info("Retrying in 5 seconds...")
+                    logging.debug("Retrying connection shortly...")
                     time.sleep(2)
                 else:
                     logging.error("Max connection attempts reached. Exiting.")
@@ -85,7 +86,7 @@ class Client:
 
     def save_image(self, image_content: bytes) -> str:
         if not image_content:
-            logging.warning("No image content to save.")
+            logging.debug("No image content to save.")
             return ""
         images_dir = Path(self.config.PATH_TO_IMAGES)
         images_dir.mkdir(parents=True, exist_ok=True)
@@ -110,10 +111,10 @@ class Client:
                             self.input_acked = True
                         self.ack_queue.put(command)
                     elif command == commands.CMD_RESULTS_QUERY_1:
-                        logging.info("Resultados Q1 recibidos: %s", len(payload))
+                        logging.debug("Resultados Q1 recibidos: %s", len(payload))
                         csv_writer.write(1, payload)
                     elif command == commands.CMD_RESULTS_QUERY_2:
-                        #logging.info("Resultados Q2 recibidos: %s", len(payload))
+                        logging.debug("Resultados Q2 recibidos: %s", len(payload))
                         payload[0]["image_path"] = self.save_image(payload[0].pop("image"))
                         csv_writer.write(2, payload)
                     elif command == commands.CMD_END_Q1:
@@ -123,21 +124,21 @@ class Client:
                         self.completed_queries.add(2)
                         logging.info("Query 2 finalizada")
                     elif command == commands.CMD_RESULTS_QUERY_4:
-                        logging.info("Resultados Q4 recibidos: %s", len(payload))
+                        logging.debug("Resultados Q4 recibidos: %s", len(payload))
                         formated_payload = [{"word": word, "amount": amount} for word, amount in payload]
                         csv_writer.write(4, formated_payload)
                     elif command == commands.CMD_END_Q4:
                         self.completed_queries.add(4)
                         logging.info("Query 4 finalizada")
                     elif command == commands.CMD_RESULTS_QUERY_3:
-                        logging.info("Resultados Q3 recibidos: %s", len(payload))
+                        logging.debug("Resultados Q3 recibidos: %s", len(payload))
                         fomated_payload = [{"shared_word": word} for word in payload]
                         csv_writer.write(3, fomated_payload)
                     elif command == commands.CMD_END_Q3:
                         self.completed_queries.add(3)
                         logging.info("Query 3 finalizada")
                     elif command == commands.CMD_RESULTS_QUERY_5:
-                        # logging.info("Resultados Q5 recibidos: %s", len(payload))
+                        logging.debug("Resultados Q5 recibidos: %s", len(payload))
                         formated_payload = [{"url": url, "word_count": word_count} for url, word_count in payload]
                         csv_writer.write(5, formated_payload)
                     elif command == commands.CMD_END_Q5:
@@ -179,12 +180,13 @@ class Client:
             self.wait_for_ack()
 
         self.eof_sent.set()
+        logging.info("Sent EOF; waiting for query results")
         message_protocol.external.send_msg(self.server_socket, message_protocol.constants.ExternalCommand.CMD_EOF)
 
         self.wait_for_ack()
 
 def main() -> int:
-    logging.basicConfig(level=logging.INFO)
+    configure_logging()
     started_at = time.perf_counter()
     client = None
 

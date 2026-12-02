@@ -4,8 +4,6 @@ services:
       context: ./src/Rabbitmq
       dockerfile: Dockerfile
     container_name: rabbitmq
-    environment:
-    - RABBITMQ_LOG_LEVELS=error
     healthcheck:
       interval: 5s
       retries: 10
@@ -25,6 +23,7 @@ services:
         condition: service_healthy
     environment:
     - INPUT_QUEUE=results_queue
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - MOM_HOST=rabbitmq
     - OUTPUT_QUEUE_QUERY_1_2=input_queue_1_2
     - OUTPUT_QUEUE_QUERY_3_4_5=input_queue_3_4_5
@@ -40,6 +39,7 @@ services:
     - gateway
     environment:
     - INPUT_DIR=/input
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - MAX_INPUT_FILES=${MAX_INPUT_FILES:-}
     - OUTPUT_FILE_Q1=/output/output_q1_0.csv
     - OUTPUT_FILE_Q2=/output/output_q2_0.csv
@@ -63,6 +63,7 @@ services:
     - gateway
     environment:
     - INPUT_DIR=/input
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - MAX_INPUT_FILES=${MAX_INPUT_FILES:-}
     - OUTPUT_FILE_Q1=/output/output_q1_1.csv
     - OUTPUT_FILE_Q2=/output/output_q2_1.csv
@@ -86,6 +87,7 @@ services:
     - gateway
     environment:
     - ID=0
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - MOM_HOST=rabbitmq
     - INPUT_QUEUE_QUERY_1_2=input_queue_1_2
     - OUTPUT_QUEUE_RESULTS=results_queue
@@ -93,6 +95,8 @@ services:
     - GENERAL_FILTER_AMOUNT=3
     - GENERAL_FILTER_PREFIX=general_filter
     - PYTHONUNBUFFERED=1
+    volumes:
+    - ./logs/general_filter_0:/logs
   general_filter_1:
     build:
       context: ./src/
@@ -102,6 +106,7 @@ services:
     - gateway
     environment:
     - ID=1
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - MOM_HOST=rabbitmq
     - INPUT_QUEUE_QUERY_1_2=input_queue_1_2
     - OUTPUT_QUEUE_RESULTS=results_queue
@@ -109,6 +114,8 @@ services:
     - GENERAL_FILTER_AMOUNT=3
     - GENERAL_FILTER_PREFIX=general_filter
     - PYTHONUNBUFFERED=1
+    volumes:
+    - ./logs/general_filter_1:/logs
   general_filter_2:
     build:
       context: ./src/
@@ -118,6 +125,7 @@ services:
     - gateway
     environment:
     - ID=2
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - MOM_HOST=rabbitmq
     - INPUT_QUEUE_QUERY_1_2=input_queue_1_2
     - OUTPUT_QUEUE_RESULTS=results_queue
@@ -125,6 +133,8 @@ services:
     - GENERAL_FILTER_AMOUNT=3
     - GENERAL_FILTER_PREFIX=general_filter
     - PYTHONUNBUFFERED=1
+    volumes:
+    - ./logs/general_filter_2:/logs
   stopwords_filter_0:
     build:
       context: ./src/
@@ -134,6 +144,7 @@ services:
     - gateway
     environment:
     - ID=0
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - MOM_HOST=rabbitmq
     - INPUT_QUEUE=input_queue_3_4_5
     - OUTPUT_QUEUE_QUERY_3=queue_query_3
@@ -149,6 +160,7 @@ services:
     - gateway
     environment:
     - ID=1
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - MOM_HOST=rabbitmq
     - INPUT_QUEUE=input_queue_3_4_5
     - OUTPUT_QUEUE_QUERY_3=queue_query_3
@@ -164,6 +176,7 @@ services:
     - gateway
     environment:
     - ID=2
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - MOM_HOST=rabbitmq
     - INPUT_QUEUE=input_queue_3_4_5
     - OUTPUT_QUEUE_QUERY_3=queue_query_3
@@ -179,6 +192,7 @@ services:
     - gateway
     environment:
     - ID=0
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - MOM_HOST=rabbitmq
     - INPUT_QUEUE_DOWNLOADER=input_queue_downloader
     - OUTPUT_QUEUE_RESULTS=results_queue
@@ -194,6 +208,7 @@ services:
     - gateway
     environment:
     - ID=1
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - MOM_HOST=rabbitmq
     - INPUT_QUEUE_DOWNLOADER=input_queue_downloader
     - OUTPUT_QUEUE_RESULTS=results_queue
@@ -209,6 +224,7 @@ services:
     - gateway
     environment:
     - ID=2
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - MOM_HOST=rabbitmq
     - INPUT_QUEUE_DOWNLOADER=input_queue_downloader
     - OUTPUT_QUEUE_RESULTS=results_queue
@@ -224,6 +240,7 @@ services:
     - gateway
     environment:
     - AGGREGATION_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - AGGREGATION_PREFIX=aggregation
     - ID=0
     - MOM_HOST=rabbitmq
@@ -240,6 +257,7 @@ services:
     - gateway
     environment:
     - AGGREGATION_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - AGGREGATION_PREFIX=aggregation
     - ID=1
     - MOM_HOST=rabbitmq
@@ -256,6 +274,7 @@ services:
     - gateway
     environment:
     - AGGREGATION_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - AGGREGATION_PREFIX=aggregation
     - ID=2
     - MOM_HOST=rabbitmq
@@ -272,6 +291,7 @@ services:
     - gateway
     environment:
     - AGGREGATION_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - AGGREGATION_PREFIX=aggregation
     - ID=0
     - MOM_HOST=rabbitmq
@@ -288,6 +308,7 @@ services:
     - gateway
     environment:
     - AGGREGATION_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - AGGREGATION_PREFIX=aggregation
     - ID=1
     - MOM_HOST=rabbitmq
@@ -304,6 +325,7 @@ services:
     - gateway
     environment:
     - AGGREGATION_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - AGGREGATION_PREFIX=aggregation
     - ID=2
     - MOM_HOST=rabbitmq
@@ -320,6 +342,7 @@ services:
     - gateway
     environment:
     - ID=0
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - MOM_HOST=rabbitmq
     - INPUT_QUEUE=queue_query_3
     - MAP_AMOUNT=3
@@ -337,6 +360,7 @@ services:
     - gateway
     environment:
     - ID=1
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - MOM_HOST=rabbitmq
     - INPUT_QUEUE=queue_query_3
     - MAP_AMOUNT=3
@@ -354,6 +378,7 @@ services:
     - gateway
     environment:
     - ID=2
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - MOM_HOST=rabbitmq
     - INPUT_QUEUE=queue_query_3
     - MAP_AMOUNT=3
@@ -371,6 +396,7 @@ services:
     - gateway
     environment:
     - ID=0
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - MOM_HOST=rabbitmq
     - OUTPUT_QUEUE=results_queue
     - REDUCER_PREFIX=word_reducer
@@ -386,6 +412,7 @@ services:
     - gateway
     environment:
     - ID=1
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - MOM_HOST=rabbitmq
     - OUTPUT_QUEUE=results_queue
     - REDUCER_PREFIX=word_reducer
@@ -401,6 +428,7 @@ services:
     - gateway
     environment:
     - ID=2
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - MOM_HOST=rabbitmq
     - OUTPUT_QUEUE=results_queue
     - REDUCER_PREFIX=word_reducer
@@ -416,6 +444,7 @@ services:
     - gateway
     environment:
     - AVERAGE_JOIN_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - AVERAGE_JOIN_PREFIX=average_join
     - ID=0
     - MOM_HOST=rabbitmq
@@ -433,6 +462,7 @@ services:
     - gateway
     environment:
     - AVERAGE_JOIN_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - AVERAGE_JOIN_PREFIX=average_join
     - ID=1
     - MOM_HOST=rabbitmq
@@ -450,6 +480,7 @@ services:
     - gateway
     environment:
     - AVERAGE_JOIN_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - AVERAGE_JOIN_PREFIX=average_join
     - ID=2
     - MOM_HOST=rabbitmq
@@ -467,6 +498,7 @@ services:
     - gateway
     environment:
     - AVERAGE_JOIN_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - AVERAGE_JOIN_PREFIX=average_join
     - ID=0
     - MOM_HOST=rabbitmq
@@ -483,6 +515,7 @@ services:
     - gateway
     environment:
     - AVERAGE_JOIN_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - AVERAGE_JOIN_PREFIX=average_join
     - ID=1
     - MOM_HOST=rabbitmq
@@ -499,6 +532,7 @@ services:
     - gateway
     environment:
     - AVERAGE_JOIN_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - AVERAGE_JOIN_PREFIX=average_join
     - ID=2
     - MOM_HOST=rabbitmq
@@ -515,6 +549,7 @@ services:
     - gateway
     environment:
     - AVERAGE_FILTER_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - AVERAGE_FILTER_PREFIX=average_filter
     - ID=0
     - MOM_HOST=rabbitmq
@@ -531,6 +566,7 @@ services:
     - gateway
     environment:
     - AVERAGE_FILTER_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - AVERAGE_FILTER_PREFIX=average_filter
     - ID=1
     - MOM_HOST=rabbitmq
@@ -547,6 +583,7 @@ services:
     - gateway
     environment:
     - AVERAGE_FILTER_AMOUNT=3
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - AVERAGE_FILTER_PREFIX=average_filter
     - ID=2
     - MOM_HOST=rabbitmq
@@ -561,6 +598,7 @@ services:
     container_name: bully_node_0
     environment:
     - ID=0
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - BULLY_AMOUNT=3
     - BULLY_PREFIX=bully_node
     - BULLY_BASE_PORT=9100
@@ -580,6 +618,7 @@ services:
     container_name: bully_node_1
     environment:
     - ID=1
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - BULLY_AMOUNT=3
     - BULLY_PREFIX=bully_node
     - BULLY_BASE_PORT=9100
@@ -599,6 +638,7 @@ services:
     container_name: bully_node_2
     environment:
     - ID=2
+    - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - BULLY_AMOUNT=3
     - BULLY_PREFIX=bully_node
     - BULLY_BASE_PORT=9100

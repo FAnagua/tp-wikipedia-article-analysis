@@ -5,6 +5,7 @@ import threading
 import signal
 
 from config import Config
+from common.logging_config import configure_logging
 from common import middleware, message_protocol
 from common.utils.coordinator import coordinator_b
 from common.utils.ids import separate_message_id, shard_message_id
@@ -34,7 +35,7 @@ class Downloader:
 
     def _download(self, url):
         if not url:
-            logging.warning("No URL found.")
+            logging.debug("No image URL found; sending empty content.")
             return b""
 
         try:
@@ -47,7 +48,7 @@ class Downloader:
             return response.content
 
         except requests.RequestException as e:
-            logging.error(f"Error downloading {url}: {e}")
+            logging.debug("Image download failed for %s: %s", url, e)
             return b""
 
         finally:
@@ -63,13 +64,12 @@ class Downloader:
             item["image"] = content  # Replace the URL with the downloaded content
 
             if content:
-                logging.info(
-                    f"Downloaded content from {url_image} "
-                    f"(size: {len(content)} bytes)"
+                logging.debug(
+                    "Downloaded content from %s (size: %s bytes)", url_image, len(content)
                 )
             else:
-                logging.warning(
-                    f"No content downloaded from {url_image}. Sending empty bytes."
+                logging.debug(
+                    "No content downloaded from %s. Sending empty bytes.", url_image
                 )
 
             self.output_queue_results.send(
@@ -79,7 +79,7 @@ class Downloader:
         self._sum_total_messages_processed(client_id)
 
     def _process_eof(self, client_id, total_messages):
-        logging.info(f"Received EOF for client {client_id}. Sending EOF to results queue.")
+        logging.info("Downloader %s received EOF for client %s", self.config.ID, client_id)
 
         self.coordinator.begin(client_id, total_messages)
 
@@ -89,7 +89,7 @@ class Downloader:
         if cmd == message_protocol.constants.InternalCommand.CMD_BATCH:
             self._process_batch(*payload)
         elif cmd == message_protocol.constants.InternalCommand.CMD_EOF:
-            logging.info("Received EOF signal.")
+            logging.debug("Received EOF signal.")
             self._process_eof(*payload)
 
         ack()
@@ -103,16 +103,16 @@ class Downloader:
             return self.total_messages_processed_by_client.get(client_id, 0)
 
     def _release_resources(self, client_id):
-        logging.info(f"Downloader {self.config.ID}: Releasing resources for client {client_id}.")
+        logging.debug("Downloader %s: Releasing resources for client %s.", self.config.ID, client_id)
         self.total_messages_processed_by_client.pop(client_id, None)
 
     def _on_final(self, client_id):
         self._release_resources(client_id)
         self.output_queue_results.send(message_protocol.internal.serialize_end_q2(client_id))
-        logging.info(f"Downloader {self.config.ID}: Final coordination for client {client_id}. Sent END Q2 to results queue.")
+        logging.debug("Downloader %s: Final coordination for client %s. Sent END Q2 to results queue.", self.config.ID, client_id)
 
     def start(self):
-        logging.info(f"Downloader {self.config.ID} started")
+        logging.info("Downloader %s started", self.config.ID)
         thread_coordinator = threading.Thread(target=self.coordinator.start_consuming)
         thread_coordinator.start()
         self.input_queue_downloader.start_consuming(self.process_message)
@@ -120,7 +120,7 @@ class Downloader:
 
 
     def handle_sigterm(self, signum, frame):
-        logging.info(f"Received SIGTERM for downloader {self.config.ID}. Stopping...")
+        logging.debug("Received SIGTERM for downloader %s. Stopping...", self.config.ID)
         self.input_queue_downloader.stop_consuming()
         self.coordinator.stop_consuming_threadsafe()
 
@@ -130,16 +130,16 @@ class Downloader:
         try:
             self.input_queue_downloader.close()
         except Exception as e:
-            logging.error(f"Error occurred while closing downloader {self.config.ID}: {e}")
+            logging.error("Error occurred while closing downloader %s: %s", self.config.ID, e)
         
         try:
             self.output_queue_results.close()
         except Exception as e:
-            logging.error(f"Error occurred while closing output queue results: {e}")
-        logging.info(f"Downloader {self.config.ID} closed all resources.")
+            logging.error("Error occurred while closing output queue results: %s", e)
+        logging.debug("Downloader %s closed all resources.", self.config.ID)
 
 def main() -> int:
-    logging.basicConfig(level=logging.INFO)
+    configure_logging()
 
     downloader = Downloader()
     signal.signal(signal.SIGTERM, downloader.handle_sigterm)

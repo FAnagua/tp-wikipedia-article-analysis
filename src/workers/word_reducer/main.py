@@ -3,6 +3,7 @@ import threading
 import signal
 
 from config import Config
+from common.logging_config import configure_logging
 from common import middleware, message_protocol
 from collections import defaultdict
 
@@ -38,7 +39,7 @@ class WordReducer:
         )
 
     def _process_batch(self, client_id, batch):
-        #logging.info(f"Processing batch for client_id: {client_id}, batch size: {len(batch)}")
+        #logging.debug(f"Processing batch for client_id: {client_id}, batch size: {len(batch)}")
         shared_words = set()
 
         for word, language in batch:
@@ -72,6 +73,7 @@ class WordReducer:
         self._sum_total_messages_processed(client_id)
 
     def _process_eof(self, client_id, total_messages):
+        logging.info("WordReducer %s received EOF for client %s (%s batches)", self.config.ID, client_id, total_messages)
         self.coordinator.begin(client_id, total_messages)
 
     def process_message(self, message, ack, nack):
@@ -93,7 +95,7 @@ class WordReducer:
             return self.total_messages_processed_by_client.get(client_id, 0)
 
     def _release_resources(self, client_id):
-        logging.info(f"WordReducer {self.config.ID}: Releasing resources for client {client_id}.")
+        logging.debug("WordReducer %s: Releasing resources for client %s.", self.config.ID, client_id)
         self.total_messages_processed_by_client.pop(client_id, None)
         self.english_words.pop(client_id, None)
         self.french_words.pop(client_id, None)
@@ -104,17 +106,17 @@ class WordReducer:
         self.output_queue.send(
             message_protocol.internal.serialize_end_q3(client_id)
         )
-        logging.info(f"WordReducer {self.config.ID}: Final coordination for client {client_id}.")
+        logging.debug("WordReducer %s: Final coordination for client %s.", self.config.ID, client_id)
 
     def start(self):
-        logging.info("WordReducer started and waiting for messages...")
+        logging.info("WordReducer %s started", self.config.ID)
         thread_coordination = threading.Thread(target=self.coordinator.start_consuming)
         thread_coordination.start()
         self.input_exchenge.start_consuming(self.process_message)
         thread_coordination.join()
 
     def handle_sigterm(self, signum, frame):
-        logging.info(f"WordReducer {self.config.ID}: Received SIGTERM. Initiating graceful shutdown.")
+        logging.debug("WordReducer %s: Received SIGTERM. Initiating graceful shutdown.", self.config.ID)
         self.input_exchenge.stop_consuming()
         self.coordinator.stop_consuming_threadsafe()
 
@@ -123,17 +125,17 @@ class WordReducer:
         try:
             self.input_exchenge.close()
         except Exception as e:
-            logging.error(f"Error occurred while closing input exchange: {e}")
+            logging.error("Error occurred while closing input exchange: %s", e)
         
         try:
             self.output_queue.close()
         except Exception as e:
-            logging.error(f"Error occurred while closing output queue: {e}")
+            logging.error("Error occurred while closing output queue: %s", e)
         
-        logging.info(f"WordReducer {self.config.ID}: Closed all resources.")
+        logging.debug("WordReducer %s: Closed all resources.", self.config.ID)
 
 def main():
-    logging.basicConfig(level=logging.INFO)
+    configure_logging()
 
     word_reducer = WordReducer()
     signal.signal(signal.SIGTERM, word_reducer.handle_sigterm)
