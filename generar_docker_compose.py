@@ -7,6 +7,7 @@ import yaml
 BATCH_SIZE = 1000
 DEFAULT_WATCHDOGS = 3
 WATCHDOG_PREFIX = "bully_node"
+LOG_LEVEL_ENV = "LOG_LEVEL=${LOG_LEVEL:-INFO}"
 
 
 def create_watchdogs(amount):
@@ -42,9 +43,6 @@ def create_rabbitmq():
             "dockerfile": "Dockerfile",
         },
         "container_name": "rabbitmq",
-        "environment": [
-            "RABBITMQ_LOG_LEVELS=error",
-        ],
         "healthcheck": {
             "interval": "5s",
             "retries": 10,
@@ -393,6 +391,10 @@ def generate_compose(
         services[f"average_filter_{average_filter_id}"] = create_average_filter(average_filter_id, average_filter_amount)
 
     services.update(create_watchdogs(watchdogs))
+    for service in services.values():
+        if "environment" in service:
+            service["environment"].append(LOG_LEVEL_ENV)
+
     return {
         "services": services,
     }

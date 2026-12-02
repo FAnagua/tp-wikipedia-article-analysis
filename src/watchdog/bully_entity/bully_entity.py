@@ -5,6 +5,7 @@ import time
 from typing import Callable, Dict, List, Optional, Tuple
 
 from .protocol import CmdType, decode_message, encode_message
+from common.logging_config import configure_logging
 
 
 class BullyCoordinator:
@@ -46,8 +47,8 @@ class BullyCoordinator:
 
     def _log(self, msg: str) -> None:
         ts = time.strftime("%H:%M:%S")
-        logging.info(
-            f"[{ts}] [{self.my_key} | leader={self.leader_id} | elec={self.in_election}] {msg}"
+        logging.debug(
+            "[%s] [%s | leader=%s | elec=%s] %s", ts, self.my_key, self.leader_id, self.in_election, msg
         )
 
     def _recv_line(self, sock: socket.socket) -> Optional[Tuple[CmdType, int, str]]:
@@ -115,7 +116,7 @@ class BullyCoordinator:
                     return
                 self.server_socket = srv
 
-            self._log(f"Servidor TCP escuchando en 0.0.0.0:{self.my_port}")
+            logging.debug("Servidor TCP escuchando en 0.0.0.0:%s", self.my_port)
             while self.running:
                 try:
                     conn, _ = srv.accept()
@@ -219,7 +220,7 @@ class BullyCoordinator:
                 self.start_election()
 
     def start(self) -> None:
-        logging.basicConfig(level=logging.INFO)
+        configure_logging()
         if self.running:
             return
         self.running = True

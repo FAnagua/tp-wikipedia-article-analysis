@@ -4,6 +4,7 @@ import signal
 import threading
 import csv
 
+from common.logging_config import configure_logging
 from common import middleware, message_protocol
 from common.utils.coordinator import coordinator
 
@@ -55,7 +56,7 @@ class AverageFilter:
         # TotalWordSum puede enviar None como batch, lo cual significa que no hay datos para procesar
         if batch is None:
             batch = []
-        print(f"Processing data for client {client_id} with batch size {len(batch)}")
+        logging.debug("Processing data for client %s with batch size %s", client_id, len(batch))
         send_batch = []
 
         with self.lock:
@@ -117,7 +118,7 @@ class AverageFilter:
         )
 
         def on_control_message(message, ack, nack):
-            # logging.info("Received control message: %r", message)
+            logging.debug("Received control message: %r", message)
             
             cmd, payload = message_protocol.internal.deserialize(message)
 
@@ -126,7 +127,7 @@ class AverageFilter:
                 with self.lock:
                     self.average_by_client[client_id] = average
 
-                logging.info("Average received for client %s: %.2f", client_id, average)
+                logging.debug("Average received for client %s: %.2f", client_id, average)
 
                 self.flush_messages(client_id)
                 
@@ -141,14 +142,14 @@ class AverageFilter:
                 self.sum_control_consumer.close()
             except Exception as e:
                 logging.error(
-                    f"Error occurred while closing sum control consumer: {e}"
+                    "Error occurred while closing sum control consumer: %s", e
                 )
 
             try:
                 sum_control_publisher.close()
             except Exception as e:
                 logging.error(
-                    f"Error occurred while closing sum control publisher: {e}"
+                    "Error occurred while closing sum control publisher: %s", e
                 )
 
             for exchange in self.data_output_exchanges:
@@ -156,7 +157,7 @@ class AverageFilter:
                     exchange.close()
                 except Exception as e:
                     logging.error(
-                        f"Error occurred while closing an output exchange: {e}"
+                        "Error occurred while closing an output exchange: %s", e
                     )
 
     def _on_final_eof(self, client_id, sender_id):
@@ -164,7 +165,7 @@ class AverageFilter:
         if sender_id != MY_KEY:
             return
         
-        logging.info("Final EOF received for client %s from sender %s", client_id, sender_id)
+        logging.debug("Final EOF received for client %s from sender %s", client_id, sender_id)
 
         #LOCK
         self.output_queue.send(
@@ -225,7 +226,7 @@ class AverageFilter:
             os.replace(temp_file, self.pending_file)
 
     def broadcast_average(self, client_id, average, sum_control_publisher: middleware.MessageMiddlewareExchangeRabbitMQ):
-        logging.info("Broadcasting average for client %s: %.2f", client_id, average)
+        logging.debug("Broadcasting average for client %s: %.2f", client_id, average)
 
         sum_control_publisher.send_excluded(
             [MY_KEY],
@@ -250,7 +251,7 @@ class AverageFilter:
                 self.expected_batches_by_client[client_id] = total_batches
                 self.average_by_client[client_id] = average
 
-            logging.info("EOF received for %s. Expected total: %s", client_id, total_batches)
+            logging.info("AverageFilter %s received EOF for client %s (%s batches)", ID, client_id, total_batches)
 
             self.broadcast_average(client_id, average, sum_control_publisher)
 
@@ -263,7 +264,7 @@ class AverageFilter:
         ack()
 
     def start(self):
-        logging.info("Starting AverageFilter worker...")
+        logging.info("AverageFilter %s started", ID)
         control_thread = threading.Thread(
             target=self._listen_control_messages,
             name="average-filter-control-consumer",
@@ -287,7 +288,7 @@ class AverageFilter:
                 input_queue.stop_consuming()
             except Exception as e:
                 logging.error(
-                    f"Error occurred while stopping input queue: {e}"
+                    "Error occurred while stopping input queue: %s", e
                 )
 
             if self.sum_control_consumer:
@@ -295,7 +296,7 @@ class AverageFilter:
                     self.sum_control_consumer.stop_consuming_threadsafe()
                 except Exception as e:
                     logging.error(
-                        f"Error occurred while stopping control consumer: {e}"
+                        "Error occurred while stopping control consumer: %s", e
                     )
 
         signal.signal(signal.SIGTERM, _signal_handler)
@@ -318,23 +319,23 @@ class AverageFilter:
             try:
                 input_queue.close()
             except Exception as e:
-                logging.error(f"Error occurred while closing input queue: {e}")
+                logging.error("Error occurred while closing input queue: %s", e)
 
             try:
                 self.output_queue.close()
             except Exception as e:
-                logging.error(f"Error occurred while closing output queue: {e}")
+                logging.error("Error occurred while closing output queue: %s", e)
 
             try:
                 main_sum_control_publisher.close()
             except Exception as e:
                 logging.error(
-                    f"Error occurred while closing main control publisher: {e}"
+                    "Error occurred while closing main control publisher: %s", e
                 )
 
 
 def main():
-    logging.basicConfig(level=logging.INFO)
+    configure_logging()
     average_filter = AverageFilter()
     average_filter.start()
     return 0

@@ -5,6 +5,7 @@ import signal
 import multiprocessing
 from contextlib import ExitStack
 import message_handler
+from common.logging_config import configure_logging
 from common import middleware, message_protocol
 
 SERVER_HOST = os.environ["SERVER_HOST"]
@@ -62,7 +63,7 @@ def handle_client_response(client_dict):
     def _consume_result(message, ack, nack):
         try:
             command, payload = message_protocol.internal.deserialize(message)
-            logging.info(
+            logging.debug(
                 "Respuesta recibida del MOM: command=%s payload=%s",
                 command, payload,
             )
@@ -77,7 +78,7 @@ def handle_client_response(client_dict):
             elif command == message_protocol.constants.InternalCommand.CMD_RESULTS_QUERY_2:
                 client_id, results = payload
                 external_command = message_protocol.constants.ExternalCommand.CMD_RESULTS_QUERY_2
-                logging.info("Forwarding results Q2 for client %s: %s", client_id, results)
+                logging.debug("Forwarding results Q2 for client %s: %s", client_id, results)
                 args = (results,)
             elif command == message_protocol.constants.InternalCommand.CMD_END_Q2:
                 client_id, = payload
@@ -94,7 +95,7 @@ def handle_client_response(client_dict):
             elif command == message_protocol.constants.InternalCommand.CMD_RESULTS_QUERY_3:
                 client_id, results = payload
                 external_command = message_protocol.constants.ExternalCommand.CMD_RESULTS_QUERY_3
-                logging.info("Forwarding results Q3 for client %s: %s", client_id, results)
+                logging.debug("Forwarding results Q3 for client %s: %s", client_id, results)
                 args = (results,)
             elif command == message_protocol.constants.InternalCommand.CMD_END_Q3:
                 client_id, = payload
@@ -103,7 +104,7 @@ def handle_client_response(client_dict):
             elif command == message_protocol.constants.InternalCommand.CMD_RESULTS_QUERY_5:
                 client_id, results = payload
                 external_command = message_protocol.constants.ExternalCommand.CMD_RESULTS_QUERY_5
-                logging.info("Forwarding results Q5 for client %s: %s", client_id, results)
+                logging.debug("Forwarding results Q5 for client %s: %s", client_id, results)
                 args = (results,)
             elif command == message_protocol.constants.InternalCommand.CMD_END_Q5:
                 client_id, = payload
@@ -169,7 +170,7 @@ def handle_sigterm(server_socket, client_dict, sigterm_received):
 
 
 def main():
-    logging.basicConfig(level=logging.INFO)
+    configure_logging()
     
     with multiprocessing.Manager() as manager, ExitStack() as cleanup:
         client_dict = manager.dict()
@@ -181,7 +182,7 @@ def main():
             cleanup.callback(response_process.terminate)
 
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server_socket:
-                logging.info("Listening to connections")
+                logging.info("Gateway listening on %s:%s", SERVER_HOST, SERVER_PORT)
                 # logging.info(f"Starting server on {SERVER_HOST}:{SERVER_PORT}")
                 server_socket.bind((SERVER_HOST, SERVER_PORT))
                 server_socket.listen()
@@ -195,8 +196,8 @@ def main():
                     try:
                         client_socket, _ = server_socket.accept()
 
-                        logging.info("A new client has connected")
                         message_handler_instance = message_handler.MessageHandler()
+                        logging.info("Client %s connected", message_handler_instance.client_id)
                         write_lock = manager.Lock()
                         client_dict[message_handler_instance.client_id] = (message_handler_instance, client_socket, write_lock)
                         processes_pool.apply_async(

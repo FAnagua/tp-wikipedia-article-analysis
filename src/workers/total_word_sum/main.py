@@ -5,6 +5,7 @@ import signal
 import threading
 import zlib
 
+from common.logging_config import configure_logging
 from common import middleware, message_protocol
 from common.utils import word_item
 from common.utils.coordinator import coordinator
@@ -111,7 +112,7 @@ class TotalWordSum:
         )
 
         def on_control_message(message, ack, nack):
-            # logging.info("Received control message: %r", message)
+            # logging.debug("Received control message: %r", message)
             self.coordinator.handle_message(
                 message, ack, nack, sum_control_publisher
             )
@@ -123,14 +124,14 @@ class TotalWordSum:
                 self.sum_control_consumer.close()
             except Exception as e:
                 logging.error(
-                    f"Error occurred while closing sum control consumer: {e}"
+                    "Error occurred while closing sum control consumer: %s", e
                 )
 
             try:
                 sum_control_publisher.close()
             except Exception as e:
                 logging.error(
-                    f"Error occurred while closing sum control publisher: {e}"
+                    "Error occurred while closing sum control publisher: %s", e
                 )
 
             for exchange in self.data_output_exchanges:
@@ -138,7 +139,7 @@ class TotalWordSum:
                     exchange.close()
                 except Exception as e:
                     logging.error(
-                        f"Error occurred while closing an output exchange: {e}"
+                        "Error occurred while closing an output exchange: %s", e
                     )
 
     def _on_final_eof(self, client_id, sender_id):
@@ -176,7 +177,8 @@ class TotalWordSum:
                 self.expected_batches_by_client[client_id] = total_batches
 
             logging.info(
-                "EOF received for %s. Expected total: %s",
+                "TotalWordSum %s received EOF for client %s (%s batches)",
+                ID,
                 client_id,
                 total_batches,
             )
@@ -190,7 +192,7 @@ class TotalWordSum:
         ack()
 
     def start(self):
-        logging.info("Starting TotalWordSum worker...")
+        logging.info("TotalWordSum %s started", ID)
         control_thread = threading.Thread(
             target=self._listen_control_messages,
             name="total-word-sum-control-consumer",
@@ -214,7 +216,7 @@ class TotalWordSum:
                 input_queue.stop_consuming()
             except Exception as e:
                 logging.error(
-                    f"Error occurred while stopping input queue: {e}"
+                    "Error occurred while stopping input queue: %s", e
                 )
 
             if self.sum_control_consumer:
@@ -222,7 +224,7 @@ class TotalWordSum:
                     self.sum_control_consumer.stop_consuming_threadsafe()
                 except Exception as e:
                     logging.error(
-                        f"Error occurred while stopping control consumer: {e}"
+                        "Error occurred while stopping control consumer: %s", e
                     )
 
         signal.signal(signal.SIGTERM, _signal_handler)
@@ -246,19 +248,19 @@ class TotalWordSum:
                 input_queue.close()
             except Exception as e:
                 logging.error(
-                    f"Error occurred while closing input queue: {e}"
+                    "Error occurred while closing input queue: %s", e
                 )
 
             try:
                 main_sum_control_publisher.close()
             except Exception as e:
                 logging.error(
-                    f"Error occurred while closing main control publisher: {e}"
+                    "Error occurred while closing main control publisher: %s", e
                 )
 
 
 def main():
-    logging.basicConfig(level=logging.INFO)
+    configure_logging()
     total_word_sum = TotalWordSum()
     total_word_sum.start()
     return 0

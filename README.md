@@ -15,6 +15,18 @@ Con `MAX_INPUT_FILES=2`, elige un archivo de cada idioma si ambos existen.
 `make up` elimina los outputs anteriores antes de iniciar los
 contenedores nuevos.
 
+## Logs
+
+`make up` usa `LOG_LEVEL=INFO` por defecto: muestra arranques, EOF y fin de consultas.
+`DEBUG` agrega detalle de conexiones y procesamiento; `WARNING` muestra avisos y
+errores, y `ERROR` solo errores. Por ejemplo:
+
+```sh
+LOG_LEVEL=DEBUG make up
+```
+
+RabbitMQ configura sus logs por separado en `src/Rabbitmq/Dockerfile`.
+
 ## Generar compose
 
 Genera el docker-compose.yaml. Ejemplo:
