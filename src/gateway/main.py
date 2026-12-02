@@ -15,13 +15,16 @@ SERVER_PORT = int(os.environ["SERVER_PORT"])
 MOM_HOST = os.environ["MOM_HOST"]
 INPUT_QUEUE = os.environ["INPUT_QUEUE"]
 OUTPUT_QUEUE_QUERY_1_2 = os.environ["OUTPUT_QUEUE_QUERY_1_2"]
+GENERAL_FILTER_AMOUNT = int(os.environ["GENERAL_FILTER_AMOUNT"])
+DOWNLOADER_AMOUNT = int(os.environ["DOWNLOADER_AMOUNT"])
 OUTPUT_QUEUE_QUERY_3_4_5 = os.environ["OUTPUT_QUEUE_QUERY_3_4_5"]
 
 
 # Un thread recibe las respuestas y con un lock escribe en el socket del cliente, ver si este modelo está ok
 
 def handle_client_request(client_socket, message_handler_intence: message_handler.MessageHandler, write_lock, client_dict):
-    output_queue_query_1_2 = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, OUTPUT_QUEUE_QUERY_1_2)
+    output_queue_query_1_2 = [middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, f"{OUTPUT_QUEUE_QUERY_1_2}_{i}") for i in range(GENERAL_FILTER_AMOUNT)]
+    counts = [0] * GENERAL_FILTER_AMOUNT
     output_queue_query_3_4_5 = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, OUTPUT_QUEUE_QUERY_3_4_5)
 
     try:
@@ -32,7 +35,9 @@ def handle_client_request(client_socket, message_handler_intence: message_handle
 
                 output_query_1_2, output_query_3_4_5 = message_handler_intence.serialize_queries(payload)
 
-                output_queue_query_1_2.send(output_query_1_2)
+                index = (message_handler_intence.total_count_messages - 1) % GENERAL_FILTER_AMOUNT
+                output_queue_query_1_2[index].send(output_query_1_2)
+                counts[index] += 1
                 output_queue_query_3_4_5.send(output_query_3_4_5)
 
                 with write_lock:
@@ -41,7 +46,8 @@ def handle_client_request(client_socket, message_handler_intence: message_handle
                     )
             elif command == message_protocol.constants.ExternalCommand.CMD_EOF:
                 serialized_message = message_handler_intence.serialize_eof_message(payload)
-                output_queue_query_1_2.send(serialized_message)
+                for index, queue in enumerate(output_queue_query_1_2):
+                    queue.send(message_protocol.internal.serialize_eof([message_handler_intence.client_id, counts[index]]))
                 output_queue_query_3_4_5.send(serialized_message)
                 with write_lock:
                     message_protocol.external.send_msg(
@@ -55,16 +61,22 @@ def handle_client_request(client_socket, message_handler_intence: message_handle
         logging.exception("Failed to process input for client %s", message_handler_intence.client_id)
         client_dict.pop(message_handler_intence.client_id, None)
     finally:
-        output_queue_query_1_2.close()
+        for queue in output_queue_query_1_2:
+            queue.close()
         output_queue_query_3_4_5.close()
 
 def handle_client_response(client_dict):
     input_queue = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, INPUT_QUEUE)
 
+    closed = {1: {}, 2: {}}
+    forwarded_results = {1: set(), 2: set()}
+
     def _consume_result(message, ack, nack):
+        pending_close = None
+        pending_result = None
         try:
             command, payload = message_protocol.internal.deserialize(message)
-            logging.debug(
+            logging.info(
                 "Respuesta recibida del MOM: command=%s payload=%s",
                 command, payload,
             )
@@ -72,9 +84,19 @@ def handle_client_response(client_dict):
                 msg_id, results = payload
                 client_id, _ = separate_message_id(msg_id)
                 external_command = message_protocol.constants.ExternalCommand.CMD_RESULTS_QUERY_1
+                pending_result = (1, msg_id)
                 args = (results,)
             elif command == message_protocol.constants.InternalCommand.CMD_END_Q1:
-                client_id, = payload
+                client_id, worker_id = payload
+                completed = closed[1].setdefault(client_id, set())
+                if worker_id in completed:
+                    ack()
+                    return
+                if len(completed) + 1 < GENERAL_FILTER_AMOUNT:
+                    completed.add(worker_id)
+                    ack()
+                    return
+                pending_close = (completed, worker_id)
                 external_command = message_protocol.constants.ExternalCommand.CMD_END_Q1
                 args = ()
             elif command == message_protocol.constants.InternalCommand.CMD_RESULTS_QUERY_2:
@@ -82,9 +104,19 @@ def handle_client_response(client_dict):
                 client_id, _, _ = separate_message_id(msg_id)
                 external_command = message_protocol.constants.ExternalCommand.CMD_RESULTS_QUERY_2
                 logging.debug("Forwarding results Q2 for client %s: %s", client_id, results)
+                pending_result = (2, msg_id)
                 args = (results,)
             elif command == message_protocol.constants.InternalCommand.CMD_END_Q2:
-                client_id, = payload
+                client_id, worker_id = payload
+                completed = closed[2].setdefault(client_id, set())
+                if worker_id in completed:
+                    ack()
+                    return
+                if len(completed) + 1 < DOWNLOADER_AMOUNT:
+                    completed.add(worker_id)
+                    ack()
+                    return
+                pending_close = (completed, worker_id)
                 external_command = message_protocol.constants.ExternalCommand.CMD_END_Q2
                 args = ()
             elif command == message_protocol.constants.InternalCommand.CMD_RESULTS_QUERY_4:
@@ -98,7 +130,7 @@ def handle_client_response(client_dict):
             elif command == message_protocol.constants.InternalCommand.CMD_RESULTS_QUERY_3:
                 client_id, results = payload
                 external_command = message_protocol.constants.ExternalCommand.CMD_RESULTS_QUERY_3
-                logging.debug("Forwarding results Q3 for client %s: %s", client_id, results)
+                logging.info("Forwarding results Q3 for client %s: %s", client_id, results)
                 args = (results,)
             elif command == message_protocol.constants.InternalCommand.CMD_END_Q3:
                 client_id, = payload
@@ -107,7 +139,7 @@ def handle_client_response(client_dict):
             elif command == message_protocol.constants.InternalCommand.CMD_RESULTS_QUERY_5:
                 client_id, results = payload
                 external_command = message_protocol.constants.ExternalCommand.CMD_RESULTS_QUERY_5
-                logging.debug("Forwarding results Q5 for client %s: %s", client_id, results)
+                logging.info("Forwarding results Q5 for client %s: %s", client_id, results)
                 args = (results,)
             elif command == message_protocol.constants.InternalCommand.CMD_END_Q5:
                 client_id, = payload
@@ -118,6 +150,11 @@ def handle_client_response(client_dict):
                 raise ValueError("Unsupported result command")
             if not isinstance(client_id, str):
                 raise ValueError("Expected a string client_id")
+            if pending_result is not None:
+                query, result_id = pending_result
+                if result_id in forwarded_results[query]:
+                    ack()
+                    return
         except (ValueError, TypeError, KeyError, UnicodeError):
             # El mensaje es invalido, se descarta
             logging.exception("Discarding invalid result message")
@@ -147,6 +184,12 @@ def handle_client_response(client_dict):
             nack()
             input_queue.stop_consuming()
         else:
+            if pending_result is not None:
+                query, result_id = pending_result
+                forwarded_results[query].add(result_id)
+            if pending_close is not None:
+                completed, worker_id = pending_close
+                completed.add(worker_id)
             ack()
         finally:
             client_socket.close()
@@ -185,7 +228,7 @@ def main():
             cleanup.callback(response_process.terminate)
 
             with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as server_socket:
-                logging.info("Gateway listening on %s:%s", SERVER_HOST, SERVER_PORT)
+                logging.info("Listening to connections")
                 # logging.info(f"Starting server on {SERVER_HOST}:{SERVER_PORT}")
                 server_socket.bind((SERVER_HOST, SERVER_PORT))
                 server_socket.listen()
@@ -199,8 +242,8 @@ def main():
                     try:
                         client_socket, _ = server_socket.accept()
 
+                        logging.info("A new client has connected")
                         message_handler_instance = message_handler.MessageHandler()
-                        logging.info("Client %s connected", message_handler_instance.client_id)
                         write_lock = manager.Lock()
                         client_dict[message_handler_instance.client_id] = (message_handler_instance, client_socket, write_lock)
                         processes_pool.apply_async(

@@ -30,6 +30,8 @@ services:
     - PYTHONUNBUFFERED=1
     - SERVER_HOST=gateway
     - SERVER_PORT=9090
+    - GENERAL_FILTER_AMOUNT=1
+    - DOWNLOADER_AMOUNT=1
   client_0:
     build:
       context: ./src/
@@ -95,8 +97,9 @@ services:
     - GENERAL_FILTER_AMOUNT=1
     - GENERAL_FILTER_PREFIX=general_filter
     - PYTHONUNBUFFERED=1
+    - DOWNLOADER_AMOUNT=1
     volumes:
-    - ./logs/general_filter_0:/logs
+    - general_filter_state_0:/query-state
   stopwords_filter_0:
     build:
       context: ./src/
@@ -129,6 +132,9 @@ services:
     - DOWNLOADER_AMOUNT=1
     - DOWNLOADER_PREFIX=downloader
     - PYTHONUNBUFFERED=1
+    - GENERAL_FILTER_AMOUNT=1
+    volumes:
+    - downloader_state_0:/query-state
   sum_0:
     build:
       context: ./src/
@@ -265,8 +271,8 @@ services:
     - PING_PORT=9200
     - PONG_PORT=9201
     - MAX_RETRIES=3
-    - MONITORED_SERVICES=bully_node_1,bully_node_2
     - PYTHONUNBUFFERED=1
+    - MONITORED_SERVICES=bully_node_1,bully_node_2,general_filter_0,downloader_0
     volumes:
     - /var/run/docker.sock:/var/run/docker.sock
   bully_node_1:
@@ -285,8 +291,8 @@ services:
     - PING_PORT=9200
     - PONG_PORT=9201
     - MAX_RETRIES=3
-    - MONITORED_SERVICES=bully_node_0,bully_node_2
     - PYTHONUNBUFFERED=1
+    - MONITORED_SERVICES=bully_node_0,bully_node_2,general_filter_0,downloader_0
     volumes:
     - /var/run/docker.sock:/var/run/docker.sock
   bully_node_2:
@@ -305,7 +311,10 @@ services:
     - PING_PORT=9200
     - PONG_PORT=9201
     - MAX_RETRIES=3
-    - MONITORED_SERVICES=bully_node_0,bully_node_1
     - PYTHONUNBUFFERED=1
+    - MONITORED_SERVICES=bully_node_0,bully_node_1,general_filter_0,downloader_0
     volumes:
     - /var/run/docker.sock:/var/run/docker.sock
+volumes:
+  general_filter_state_0: {}
+  downloader_state_0: {}

@@ -10,11 +10,11 @@ WATCHDOG_PREFIX = "bully_node"
 LOG_LEVEL_ENV = "LOG_LEVEL=${LOG_LEVEL:-INFO}"
 
 
-def create_watchdogs(amount):
+def create_watchdogs(amount, workers):
     names = [f"{WATCHDOG_PREFIX}_{node_id}" for node_id in range(amount)]
     services = {}
     for node_id, name in enumerate(names):
-        peers = ",".join(peer for peer in names if peer != name)
+        peers = ",".join([peer for peer in names if peer != name] + workers)
         services[name] = {
             "build": {"context": "./src/", "dockerfile": "watchdog/Dockerfile"},
             "container_name": name,
@@ -43,6 +43,9 @@ def create_rabbitmq():
             "dockerfile": "Dockerfile",
         },
         "container_name": "rabbitmq",
+        "environment": [
+            "RABBITMQ_LOG_LEVELS=error",
+        ],
         "healthcheck": {
             "interval": "5s",
             "retries": 10,
@@ -109,13 +112,14 @@ def create_client(client_id):
         ],
     }
 
-def create_worker_general_filter(worker_id, amount):
+def create_worker_general_filter(worker_id, amount, downloader_amount):
     return {
         "build": {
             "context": "./src/",
             "dockerfile": "workers/general_filter/Dockerfile",
         },
         "container_name": f"general_filter_{worker_id}",
+        "volumes": [f"general_filter_state_{worker_id}:/query-state"],
         "depends_on": [
             "gateway",
         ],
@@ -126,10 +130,10 @@ def create_worker_general_filter(worker_id, amount):
             "OUTPUT_QUEUE_RESULTS=results_queue",
             "OUTPUT_QUEUE_DOWNLOADER=input_queue_downloader",
             f"GENERAL_FILTER_AMOUNT={amount}",
+            f"DOWNLOADER_AMOUNT={downloader_amount}",
             "GENERAL_FILTER_PREFIX=general_filter",
             "PYTHONUNBUFFERED=1",
         ],
-        "volumes": [f"./logs/general_filter_{worker_id}:/logs"],
     }
 
 def create_worker_stopword_filter(worker_id):
@@ -153,13 +157,14 @@ def create_worker_stopword_filter(worker_id):
         ],
     }
 
-def create_worker_downloader(worker_id, amount):
+def create_worker_downloader(worker_id, amount, general_filter_amount):
     return {
         "build": {
             "context": "./src/",
             "dockerfile": "workers/downloader/Dockerfile",
         },
         "container_name": f"downloader_{worker_id}",
+        "volumes": [f"downloader_state_{worker_id}:/query-state"],
         "depends_on": [
             "gateway",
         ],
@@ -169,6 +174,7 @@ def create_worker_downloader(worker_id, amount):
             "INPUT_QUEUE_DOWNLOADER=input_queue_downloader",
             "OUTPUT_QUEUE_RESULTS=results_queue",
             f"DOWNLOADER_AMOUNT={amount}",
+            f"GENERAL_FILTER_AMOUNT={general_filter_amount}",
             "DOWNLOADER_PREFIX=downloader",
             "PYTHONUNBUFFERED=1",
         ],
@@ -348,6 +354,10 @@ def generate_compose(
     # Servicios únicos
     services["rabbitmq"] = create_rabbitmq()
     services["gateway"] = create_gateway()
+    services["gateway"]["environment"].extend([
+        f"GENERAL_FILTER_AMOUNT={general_filter_workers}",
+        f"DOWNLOADER_AMOUNT={downloader_workers}",
+    ])
 
     # Clientes
     for client_id in range(clients):
@@ -355,7 +365,7 @@ def generate_compose(
 
     # General Filter Workers
     for worker_id in range(general_filter_workers):
-        services[f"general_filter_{worker_id}"] = create_worker_general_filter(worker_id, general_filter_workers)
+        services[f"general_filter_{worker_id}"] = create_worker_general_filter(worker_id, general_filter_workers, downloader_workers)
 
     # Stopword Filter Workers
     for worker_id in range(stopword_filter_workers):
@@ -363,7 +373,7 @@ def generate_compose(
 
     # Downloader Workers
     for worker_id in range(downloader_workers):
-        services[f"downloader_{worker_id}"] = create_worker_downloader(worker_id, downloader_workers)
+        services[f"downloader_{worker_id}"] = create_worker_downloader(worker_id, downloader_workers, general_filter_workers)
 
     for sum_id in range(sum_amount):
         services[f"sum_{sum_id}"] = create_sum(sum_id, sum_amount, agg_amount)
@@ -391,13 +401,17 @@ def generate_compose(
     for average_filter_id in range(average_filter_amount):
         services[f"average_filter_{average_filter_id}"] = create_average_filter(average_filter_id, average_filter_amount)
 
-    services.update(create_watchdogs(watchdogs))
+    monitored_workers = list(services)
+    services.update(create_watchdogs(watchdogs, monitored_workers))
     for service in services.values():
         if "environment" in service:
             service["environment"].append(LOG_LEVEL_ENV)
-
     return {
         "services": services,
+        "volumes": {
+            **{f"general_filter_state_{i}": {} for i in range(general_filter_workers)},
+            **{f"downloader_state_{i}": {} for i in range(downloader_workers)},
+        },
     }
 
 
