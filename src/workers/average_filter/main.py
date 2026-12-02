@@ -130,10 +130,11 @@ class AverageFilter:
                 logging.debug("Average received for client %s: %.2f", client_id, average)
 
                 self.flush_messages(client_id)
-                
-            self.coordinator.handle_message(
-                message, ack, nack, sum_control_publisher
-            )
+                ack()
+            else:
+                self.coordinator.handle_message(
+                    message, ack, nack, sum_control_publisher
+                )
 
         try:
             self.sum_control_consumer.start_consuming(on_control_message)
