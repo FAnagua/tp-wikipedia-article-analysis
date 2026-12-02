@@ -115,28 +115,29 @@ class CoordinatorB:
             self.control_publisher_exchange.send_to(coodinator_id, message)
 
     def handle_report_count_recv(self, sender_id, client_id, count):
-        responses_client = self._reports_recv_by_client.setdefault(client_id, {}) # creo que esto no necesita lock porque es un dict de dicts y cada cliente es independiente
-        responses_client[sender_id] = count
-        retry = True
+        with self._data_lock: # CUIDADO
+            responses_client = self._reports_recv_by_client.setdefault(client_id, {}) # creo que esto no necesita lock porque es un dict de dicts y cada cliente es independiente
+            responses_client[sender_id] = count
+            retry = True
 
-        if len(responses_client) < len(self.participant_keys):
-            return
+            if len(responses_client) < len(self.participant_keys):
+                return
 
-        total_count = sum(responses_client.values())
-        expected_total = self._expected_totals_by_client.get(client_id)
+            total_count = sum(responses_client.values())
+            expected_total = self._expected_totals_by_client.get(client_id)
 
-        self._reports_recv_by_client.pop(client_id, None)
+            self._reports_recv_by_client.pop(client_id, None)
 
-        if total_count == expected_total:
-            self._expected_totals_by_client.pop(client_id, None)
-            retry = False
+            if total_count == expected_total:
+                self._expected_totals_by_client.pop(client_id, None)
+                retry = False
 
-        if retry:
-            #logging.info(f"Retraying count coordination for client {client_id}. Total count {total_count} does not match expected total {expected_total}.")
-            self.request_count_recv(client_id)
-        else:
-            logging.info(f"Finished coordination for client {client_id}. Total count matches expected total.")
-            self.on_count_confirmed(client_id)
+            if retry:
+                #logging.info(f"Retraying count coordination for client {client_id}. Total count {total_count} does not match expected total {expected_total}.")
+                self.request_count_recv(client_id)
+            else:
+                logging.info(f"Finished coordination for client {client_id}. Total count matches expected total.")
+                self.on_count_confirmed(client_id)
 
     def handle_query_count_send(self, coodinator_id, client_id): # aca estoy seguro que voy a enviar todos los q envie y no me queda ninguno
         local_count_send = self._get_local_count_message_send(client_id)

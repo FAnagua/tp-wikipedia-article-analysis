@@ -64,7 +64,7 @@ class HealthMonitor:
         while True:
 
             try:
-                data, addr = health_protocol.receive_health_message(self.socket_udp, timeout=5)
+                data, addr = health_protocol.receive_health_message(self.socket_udp, timeout=1)
                 command, service_name = health_protocol.deserialize_pong(data)
                 if command == health_protocol.HealthCommand.CMD_PONG:
                     logging.info(f"Received PONG from {service_name} at {addr}.")

@@ -1,6 +1,6 @@
 targets:
-  - "word_map_*"
+  # - "word_map_*"
   - "general_filter_*"
-interval_seconds: 25
+interval_seconds: 10
 max_kills_per_round: 1
 seed: null
