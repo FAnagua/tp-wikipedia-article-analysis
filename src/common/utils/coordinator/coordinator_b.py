@@ -115,21 +115,22 @@ class CoordinatorB:
             self.control_publisher_exchange.send_to(coodinator_id, message)
 
     def handle_report_count_recv(self, sender_id, client_id, count):
-        responses_client = self._reports_recv_by_client.setdefault(client_id, {}) # creo que esto no necesita lock porque es un dict de dicts y cada cliente es independiente
-        responses_client[sender_id] = count
-        retry = True
+        with self._data_lock:
+            responses_client = self._reports_recv_by_client.setdefault(client_id, {})
+            responses_client[sender_id] = count
+            retry = True
 
-        if len(responses_client) < len(self.participant_keys):
-            return
+            if len(responses_client) < len(self.participant_keys):
+                return
 
-        total_count = sum(responses_client.values())
-        expected_total = self._expected_totals_by_client.get(client_id)
+            total_count = sum(responses_client.values())
+            expected_total = self._expected_totals_by_client.get(client_id)
 
-        self._reports_recv_by_client.pop(client_id, None)
+            self._reports_recv_by_client.pop(client_id, None)
 
-        if total_count == expected_total:
-            self._expected_totals_by_client.pop(client_id, None)
-            retry = False
+            if total_count == expected_total:
+                self._expected_totals_by_client.pop(client_id, None)
+                retry = False
 
         if retry:
             logging.debug("Retraying count coordination for client %s. Total count %s does not match expected total %s.", client_id, total_count, expected_total)
@@ -226,4 +227,3 @@ class CoordinatorB:
             logging.error(
                 "Error occurred while closing control consumer exchange: %s", e
             )
-    

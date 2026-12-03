@@ -13,8 +13,8 @@ def serialize_eof(message):
 def serialize_results_query_1(message):
     return json.dumps([constants.InternalCommand.CMD_RESULTS_QUERY_1, message]).encode("utf-8")
 
-def serialize_end_q1(client_id):
-    return json.dumps([constants.InternalCommand.CMD_END_Q1, [client_id]]).encode("utf-8")
+def serialize_end_q1(client_id, worker_id):
+    return json.dumps([constants.InternalCommand.CMD_END_Q1, [client_id, worker_id]]).encode("utf-8")
 
 def serialize_control_message(message):
     return json.dumps(message).encode("utf-8")
@@ -27,8 +27,8 @@ def serialize_results_query_2(client_id, results):
         result["image"] = base64.b64encode(result["image"]).decode("ascii") #if result["image"] else None  # Encode the image content to base64
     return json.dumps([constants.InternalCommand.CMD_RESULTS_QUERY_2, [client_id, results]]).encode("utf-8")
 
-def serialize_end_q2(client_id):
-    return json.dumps([constants.InternalCommand.CMD_END_Q2, [client_id]]).encode("utf-8")
+def serialize_end_q2(client_id, worker_id):
+    return json.dumps([constants.InternalCommand.CMD_END_Q2, [client_id, worker_id]]).encode("utf-8")
 
 def serialize_results_query_3(message):
     return json.dumps([constants.InternalCommand.CMD_RESULTS_QUERY_3, message]).encode("utf-8")

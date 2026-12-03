@@ -1,14 +1,15 @@
 import logging
 import json
-import threading
 import signal
 
 from config import Config
 from common.logging_config import configure_logging
 from common import middleware, message_protocol
 from common.utils import filter_common
-from common.utils.coordinator import coordinator_b
+from common.utils.query_progress import QueryProgress
+from common.utils.ids import separate_message_id
 from datetime import datetime
+from common.utils.health import Health
 
 FIELDS_RES_QUERY_1 = {
     "date_modified",
@@ -32,30 +33,17 @@ class GeneralFilter:
         self.output_queue_results = middleware.MessageMiddlewareQueueRabbitMQ(
             self.config.MOM_HOST, self.config.OUTPUT_QUEUE_RESULTS
         )
-        self.output_queue_downloader = middleware.MessageMiddlewareQueueRabbitMQ(
-            self.config.MOM_HOST, self.config.OUTPUT_QUEUE_DOWNLOADER
-        )
-        self.total_messages_processed_by_client = {}
-        self.total_messages_sent_to_downloader_by_client = {}
-
-        self.lock = threading.Lock()
+        self.output_queue_downloader = [
+            middleware.MessageMiddlewareQueueRabbitMQ(
+                self.config.MOM_HOST, f"{self.config.OUTPUT_QUEUE_DOWNLOADER}_{index}"
+            )
+            for index in range(self.config.DOWNLOADER_AMOUNT)
+        ]
+        self.progress = QueryProgress("general_filter")
+        self.health = Health(ping_port=9200, host_health=self.config.SELF_KEY, name=self.config.SELF_KEY)
+        self.health.start()
         
-        self.coordinator = coordinator_b.CoordinatorB(
-            self_key=self.config.SELF_KEY,
-            participant_keys=self.config.ALL_KEYS,
-            on_final=self._on_final,
-            mom_host=self.config.MOM_HOST,
-            name_exchange="general_filter_coordinator",
-            get_local_count_message_recv=self._get_local_count_message_recv,
-            get_local_count_message_send=self._get_local_count_message_send,
-            release_resources=self._release_resources,
-            mode=coordinator_b.CoordinatorMode.QUERY_NEXT_STAGE
-        )
-
     def _filter_date_modified_2020(self, batch):
-        #ignoro el filtro para probar
-        #return batch
-    
         filtrados = []
 
         for item in batch:
@@ -102,105 +90,66 @@ class GeneralFilter:
 
         return filtered_batch
 
-    def _send_res_query_1(self, client_id, filtered_2020):
-        filtered_english = self._filter_english_language(filtered_2020)
-        filtered_fields_res_query_1 = filter_common.filter_fields(filtered_english, FIELDS_RES_QUERY_1)
-        if len(filtered_fields_res_query_1) > 0:
-            self.output_queue_results.send(
-                message_protocol.internal.serialize_results_query_1(
-                    [client_id, filtered_fields_res_query_1]
+    def _process_data(self, msg_id, batch):
+        client, _ = separate_message_id(msg_id)
+        if not self.progress.has(client, "batch", msg_id):
+            filtered = self._filter_date_modified_2020(batch)
+            if not self.progress.has(client, "q1", msg_id):
+                rows = filter_common.filter_fields(
+                    self._filter_english_language(filtered), FIELDS_RES_QUERY_1
                 )
+                if rows:
+                    self.output_queue_results.send(
+                        message_protocol.internal.serialize_results_query_1([msg_id, rows])
+                    )
+                self.progress.record(client, "q1", msg_id)
+
+            # Si no hubo resultados en el filtro, se manda un batch vacío
+            rows = filter_common.filter_fields(self._filter_biographies(filtered), FIELDS_QUERY_2)
+            destination = int(msg_id.rsplit(":", 1)[1]) % self.config.DOWNLOADER_AMOUNT
+            self.output_queue_downloader[destination].send(
+                message_protocol.internal.serialize_batch([msg_id, rows])
             )
+            self.progress.record(client, "batch", msg_id)
+        self._finish_ready(client)
 
-    def _send_dowloader(self, client_id, filtered_2020):
-        filtered_biographies = self._filter_biographies(filtered_2020)
-        filtered_fields_query_2 = filter_common.filter_fields(filtered_biographies, FIELDS_QUERY_2)
-        if len(filtered_fields_query_2) > 0:
-            self.output_queue_downloader.send(
-                message_protocol.internal.serialize_batch(
-                    [client_id, filtered_fields_query_2]
-                )
-            )
-            self._sum_total_messages_sent_to_downloader(client_id)
+    def _send_end_q1(self, client, total):
+        self.output_queue_results.send(message_protocol.internal.serialize_end_q1(client, self.config.ID))
 
-    def _process_data(self, client_id, batch):
-        filtered_2020 = self._filter_date_modified_2020(batch)
+    def _send_downloader_eof(self, client, total):
+        for index, queue in enumerate(self.output_queue_downloader):
+            count = self.progress.count_for_destination(client, index, self.config.DOWNLOADER_AMOUNT)
+            queue.send(message_protocol.internal.serialize_eof([client, self.config.ID, count]))
 
-        self._send_res_query_1(client_id, filtered_2020)
-        self._send_dowloader(client_id, filtered_2020)
-        self._sum_total_messages_processed(client_id)
-
-    def _process_eof(self, client_id, total_messages):
-        logging.info("GeneralFilter %s received EOF for client %s (%s batches)", self.config.ID, client_id, total_messages)
-        self.coordinator.begin(client_id, total_messages)
+    def _finish_ready(self, client=None):
+        self.progress.finish_ready(client, [
+            ("end_q1", self._send_end_q1),
+            ("downloader_eof", self._send_downloader_eof),
+        ])
 
     def process_data_message(self, message, ack, nack):
         command, payload = message_protocol.internal.deserialize(message)
-
-        if command == message_protocol.internal.constants.InternalCommand.CMD_BATCH:
+        if command == message_protocol.constants.InternalCommand.CMD_BATCH:
             self._process_data(*payload)
-        elif command == message_protocol.internal.constants.InternalCommand.CMD_EOF:
-            self._process_eof(*payload)
-        
-        
+        elif command == message_protocol.constants.InternalCommand.CMD_EOF:
+            client, total = payload
+            self.progress.expect(client, total)
+            self._finish_ready(client)
         ack()
 
-    def _sum_total_messages_processed(self, client_id):
-        with self.lock:
-            self.total_messages_processed_by_client[client_id] = self.total_messages_processed_by_client.get(client_id, 0) + 1
-
-    def _sum_total_messages_sent_to_downloader(self, client_id):
-        with self.lock:
-            self.total_messages_sent_to_downloader_by_client[client_id] = self.total_messages_sent_to_downloader_by_client.get(client_id, 0) + 1
-
-    def _get_local_count_message_recv(self, client_id):
-        with self.lock:
-            return self.total_messages_processed_by_client.get(client_id, 0)
-
-    def _get_local_count_message_send(self, client_id):
-        with self.lock:
-            return self.total_messages_sent_to_downloader_by_client.get(client_id, 0)
-
-    def _release_resources(self, client_id):
-        logging.debug("General Filter %s: Releasing resources for client %s.", self.config.ID, client_id)
-        self.total_messages_processed_by_client.pop(client_id, None)
-        self.total_messages_sent_to_downloader_by_client.pop(client_id, None)
-
-    def _on_final(self, client_id, total_messages_send):
-        self._release_resources(client_id)
-        self.output_queue_results.send(message_protocol.internal.serialize_end_q1(client_id))
-        logging.debug("General Filter %s: Final coordination for client %s. Total messages sent to downloader: %s", self.config.ID, client_id, total_messages_send)
-        self.output_queue_downloader.send(message_protocol.internal.serialize_eof([client_id, total_messages_send]))
-
     def start(self):
-        logging.info("GeneralFilter %s started", self.config.ID)
-        thread_coordination = threading.Thread(target=self.coordinator.start_consuming)
-        thread_coordination.start()
+        self._finish_ready()
         self.input_queue_query_1_2.start_consuming(self.process_data_message)
-        thread_coordination.join()
 
     def handle_sigterm(self, signum, frame):
-        logging.debug("Received SIGTERM for general filter %s. Stopping...", self.config.ID)
-        self.input_queue_query_1_2.stop_consuming()
-        self.coordinator.stop_consuming_threadsafe()
-
-        #logging.debug(f"General Filter {self.config.ID} stopped.")
+        self.input_queue_query_1_2.stop_consuming_threadsafe()
 
     def close(self):
-        self.coordinator.close()
-        try:
-            self.input_queue_query_1_2.close()
-        except Exception as e:
-            logging.error("Error occurred while closing input queue: %s", e)
-        try:
-            self.output_queue_results.close()
-        except Exception as e:
-            logging.error("Error occurred while closing output queue results: %s", e)
-        try:
-            self.output_queue_downloader.close()
-        except Exception as e:
-            logging.error("Error occurred while closing output queue downloader: %s", e)
-        logging.debug("General Filter %s closed all resources.", self.config.ID)
+        self.health.close()
+        self.input_queue_query_1_2.close()
+        self.output_queue_results.close()
+        for queue in self.output_queue_downloader:
+            queue.close()
 
 def main() -> int:
     configure_logging()
