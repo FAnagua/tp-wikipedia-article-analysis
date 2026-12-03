@@ -17,6 +17,7 @@ INPUT_QUEUE = f'{os.environ["INPUT_QUEUE"]}_{os.environ["ID"]}'
 OUTPUT_QUEUE_QUERY_3 = os.environ["OUTPUT_QUEUE_QUERY_3"]
 OUTPUT_QUEUE_QUERY_4 = os.environ["OUTPUT_QUEUE_QUERY_4"]
 OUTPUT_QUEUE_QUERY_5 = os.environ["OUTPUT_QUEUE_QUERY_5"]
+WORD_MAP_AMOUNT = int(os.environ["WORD_MAP_AMOUNT"])
 REPEATED_WORD_SUM_AMOUNT = int(os.environ["SUM_AMOUNT"])
 WORKER_ID = int(os.environ["ID"])
 
@@ -33,9 +34,9 @@ class StopWordsFilter:
             MOM_HOST, INPUT_QUEUE
         )
 
-        self.output_queue_q3 = middleware.MessageMiddlewareQueueRabbitMQ(
-            MOM_HOST, OUTPUT_QUEUE_QUERY_3
-        )
+        self.output_queue_q3 = [middleware.MessageMiddlewareQueueRabbitMQ(
+            MOM_HOST, f"{OUTPUT_QUEUE_QUERY_3}_{index}"
+        ) for index in range(WORD_MAP_AMOUNT)]
         self.output_queue_q4 = [middleware.MessageMiddlewareQueueRabbitMQ(
             MOM_HOST, f"{OUTPUT_QUEUE_QUERY_4}_{index}"
             )
@@ -82,8 +83,8 @@ class StopWordsFilter:
 
             if not self.progress.has(client_id, "q3", msg_id):
                 payload_q3 = filter_fields(processed_items, ["abstract", "in_language"])
-                self.output_queue_q3.send(
-                    message_protocol.internal.serialize_batch([client_id, payload_q3])
+                self.output_queue_q3[int(msg_id.rsplit(":", 1)[1]) % WORD_MAP_AMOUNT].send(
+                    message_protocol.internal.serialize_batch([msg_id, payload_q3])
                 )
                 self.progress.record(client_id, "q3", msg_id)
 
@@ -126,17 +127,25 @@ class StopWordsFilter:
 
     def _finish_ready(self, client=None):
         publishers = [
-            ("eof_q3", self._send_eof_q3),
             ("eof_q5", self._send_eof_q5),
         ]
+        publishers.extend(
+            (f"eof_q3_{index}", self._send_eof_q3(index))
+            for index in range(WORD_MAP_AMOUNT)
+        )
         publishers.extend(
             (f"eof_q4_{index}", self._send_eof_q4(index))
             for index in range(REPEATED_WORD_SUM_AMOUNT)
         )
         self.progress.finish_ready(client, publishers)
 
-    def _send_eof_q3(self, client_id, total):
-        self.output_queue_q3.send(message_protocol.internal.serialize_eof([client_id, total]))
+    def _send_eof_q3(self, index):
+        def publish(client_id, total):
+            count = self.progress.count_for_destination(client_id, index, WORD_MAP_AMOUNT)
+            self.output_queue_q3[index].send(
+                message_protocol.internal.serialize_eof([client_id, WORKER_ID, count])
+            )
+        return publish
 
     def _send_eof_q5(self, client_id, total):
         self.output_queue_q5.send(message_protocol.internal.serialize_eof([client_id, total]))
@@ -163,7 +172,8 @@ class StopWordsFilter:
             except Exception as e:
                 logging.error("Error occurred while closing input queue: %s", e)
             try:
-                self.output_queue_q3.close()
+                for queue in self.output_queue_q3:
+                    queue.close()
             except Exception as e:
                 logging.error("Error occurred while closing output queue q3: %s", e)
             try:

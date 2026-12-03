@@ -19,6 +19,7 @@ GENERAL_FILTER_AMOUNT = int(os.environ["GENERAL_FILTER_AMOUNT"])
 DOWNLOADER_AMOUNT = int(os.environ["DOWNLOADER_AMOUNT"])
 OUTPUT_QUEUE_QUERY_3_4_5 = os.environ["OUTPUT_QUEUE_QUERY_3_4_5"]
 STOPWORDS_FILTER_AMOUNT = int(os.environ["STOPWORDS_FILTER_AMOUNT"])
+WORD_REDUCER_AMOUNT = int(os.environ["WORD_REDUCER_AMOUNT"])
 
 
 # Un thread recibe las respuestas y con un lock escribe en el socket del cliente, ver si este modelo está ok
@@ -74,8 +75,8 @@ def handle_client_request(client_socket, message_handler_intence: message_handle
 def handle_client_response(client_dict):
     input_queue = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, INPUT_QUEUE)
 
-    closed = {1: {}, 2: {}}
-    forwarded_results = {1: set(), 2: set(), 4: set()}
+    closed = {1: {}, 2: {}, 3: {}}
+    forwarded_results = {1: set(), 2: set(), 4: set(), 3: set()}
 
     def _consume_result(message, ack, nack):
         pending_close = None
@@ -138,9 +139,19 @@ def handle_client_response(client_dict):
                 client_id, results = payload
                 external_command = message_protocol.constants.ExternalCommand.CMD_RESULTS_QUERY_3
                 logging.info("Forwarding results Q3 for client %s: %s", client_id, results)
+                pending_result = (3, (client_id, tuple(results)))
                 args = (results,)
             elif command == message_protocol.constants.InternalCommand.CMD_END_Q3:
-                client_id, = payload
+                client_id, worker_id = payload
+                completed = closed[3].setdefault(client_id, set())
+                if worker_id in completed:
+                    ack()
+                    return
+                if len(completed) + 1 < WORD_REDUCER_AMOUNT:
+                    completed.add(worker_id)
+                    ack()
+                    return
+                pending_close = (completed, worker_id)
                 external_command = message_protocol.constants.ExternalCommand.CMD_END_Q3
                 args = ()
             elif command == message_protocol.constants.InternalCommand.CMD_RESULTS_QUERY_5:

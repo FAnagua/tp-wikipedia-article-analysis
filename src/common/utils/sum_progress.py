@@ -1,8 +1,9 @@
-import json
 import os
 from collections import Counter
 from pathlib import Path
 from urllib.parse import quote, unquote
+
+from common.utils.durable_files import append_jsonl, replay_jsonl
 
 
 class SumProgress:
@@ -25,16 +26,7 @@ class SumProgress:
 
     def _load(self, path):
         state = self._empty()
-        offset = 0
-        with path.open("r+b") as journal:
-            for line in journal:
-                if not line.endswith(b"\n"):
-                    journal.truncate(offset)
-                    journal.flush()
-                    os.fsync(journal.fileno())
-                    break
-                self._apply(state, *json.loads(line))
-                offset += len(line)
+        replay_jsonl(path, lambda event, value: self._apply(state, event, value))
         return state
 
     @staticmethod
@@ -58,17 +50,7 @@ class SumProgress:
 
     def _record(self, client, event, value):
         path = self.directory / (quote(client, safe="") + ".jsonl")
-        created = not path.exists()
-        with path.open("ab") as journal:
-            journal.write((json.dumps([event, value]) + "\n").encode())
-            journal.flush()
-            os.fsync(journal.fileno())
-        if created:
-            fd = os.open(self.directory, os.O_RDONLY)
-            try:
-                os.fsync(fd)
-            finally:
-                os.close(fd)
+        append_jsonl(path, event, value)
         state = self.clients.setdefault(client, self._empty())
         self._apply(state, event, value)
 

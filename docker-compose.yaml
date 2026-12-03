@@ -23,6 +23,7 @@ services:
         condition: service_healthy
     environment:
     - INPUT_QUEUE=results_queue
+    - WORD_REDUCER_AMOUNT=3
     - LOG_LEVEL=${LOG_LEVEL:-INFO}
     - MOM_HOST=rabbitmq
     - OUTPUT_QUEUE_QUERY_1_2=input_queue_1_2
@@ -158,6 +159,7 @@ services:
     - OUTPUT_QUEUE_QUERY_5=queue_query_5
     - PYTHONUNBUFFERED=1
     - SUM_AMOUNT=3
+    - WORD_MAP_AMOUNT=3
     volumes:
     - stopwords_filter_0_state:/query-state
   stopwords_filter_1:
@@ -177,6 +179,7 @@ services:
     - OUTPUT_QUEUE_QUERY_5=queue_query_5
     - PYTHONUNBUFFERED=1
     - SUM_AMOUNT=3
+    - WORD_MAP_AMOUNT=3
     volumes:
     - stopwords_filter_1_state:/query-state
   stopwords_filter_2:
@@ -196,6 +199,7 @@ services:
     - OUTPUT_QUEUE_QUERY_5=queue_query_5
     - PYTHONUNBUFFERED=1
     - SUM_AMOUNT=3
+    - WORD_MAP_AMOUNT=3
     volumes:
     - stopwords_filter_2_state:/query-state
   downloader_0:
@@ -377,6 +381,8 @@ services:
       context: ./src/
       dockerfile: workers/word_map/Dockerfile
     container_name: word_map_0
+    volumes:
+    - word_map_state_0:/query-state
     depends_on:
     - gateway
     environment:
@@ -386,6 +392,7 @@ services:
     - INPUT_QUEUE=queue_query_3
     - MAP_AMOUNT=3
     - MAP_PREFIX=word_map
+    - STOPWORDS_FILTER_AMOUNT=3
     - BATCH_SIZE=1000
     - REDUCER_PREFIX=word_reducer
     - REDUCER_AMOUNT=3
@@ -395,6 +402,8 @@ services:
       context: ./src/
       dockerfile: workers/word_map/Dockerfile
     container_name: word_map_1
+    volumes:
+    - word_map_state_1:/query-state
     depends_on:
     - gateway
     environment:
@@ -404,6 +413,7 @@ services:
     - INPUT_QUEUE=queue_query_3
     - MAP_AMOUNT=3
     - MAP_PREFIX=word_map
+    - STOPWORDS_FILTER_AMOUNT=3
     - BATCH_SIZE=1000
     - REDUCER_PREFIX=word_reducer
     - REDUCER_AMOUNT=3
@@ -413,6 +423,8 @@ services:
       context: ./src/
       dockerfile: workers/word_map/Dockerfile
     container_name: word_map_2
+    volumes:
+    - word_map_state_2:/query-state
     depends_on:
     - gateway
     environment:
@@ -422,6 +434,7 @@ services:
     - INPUT_QUEUE=queue_query_3
     - MAP_AMOUNT=3
     - MAP_PREFIX=word_map
+    - STOPWORDS_FILTER_AMOUNT=3
     - BATCH_SIZE=1000
     - REDUCER_PREFIX=word_reducer
     - REDUCER_AMOUNT=3
@@ -431,6 +444,8 @@ services:
       context: ./src/
       dockerfile: workers/word_reducer/Dockerfile
     container_name: word_reducer_0
+    volumes:
+    - word_reducer_state_0:/query-state
     depends_on:
     - gateway
     environment:
@@ -447,6 +462,8 @@ services:
       context: ./src/
       dockerfile: workers/word_reducer/Dockerfile
     container_name: word_reducer_1
+    volumes:
+    - word_reducer_state_1:/query-state
     depends_on:
     - gateway
     environment:
@@ -463,6 +480,8 @@ services:
       context: ./src/
       dockerfile: workers/word_reducer/Dockerfile
     container_name: word_reducer_2
+    volumes:
+    - word_reducer_state_2:/query-state
     depends_on:
     - gateway
     environment:
@@ -647,7 +666,7 @@ services:
     - PONG_PORT=9201
     - MAX_RETRIES=3
     - PYTHONUNBUFFERED=1
-    - MONITORED_SERVICES=bully_node_1,bully_node_2,general_filter_0,general_filter_1,general_filter_2,stopwords_filter_0,stopwords_filter_1,stopwords_filter_2,downloader_0,downloader_1,downloader_2,sum_0,sum_1,sum_2,aggregation_0,aggregation_1,aggregation_2
+    - MONITORED_SERVICES=bully_node_1,bully_node_2,general_filter_0,general_filter_1,general_filter_2,stopwords_filter_0,stopwords_filter_1,stopwords_filter_2,downloader_0,downloader_1,downloader_2,sum_0,sum_1,sum_2,aggregation_0,aggregation_1,aggregation_2,word_map_0,word_map_1,word_map_2,word_reducer_0,word_reducer_1,word_reducer_2
     volumes:
     - /var/run/docker.sock:/var/run/docker.sock
   bully_node_1:
@@ -667,7 +686,7 @@ services:
     - PONG_PORT=9201
     - MAX_RETRIES=3
     - PYTHONUNBUFFERED=1
-    - MONITORED_SERVICES=bully_node_0,bully_node_2,general_filter_0,general_filter_1,general_filter_2,stopwords_filter_0,stopwords_filter_1,stopwords_filter_2,downloader_0,downloader_1,downloader_2,sum_0,sum_1,sum_2,aggregation_0,aggregation_1,aggregation_2
+    - MONITORED_SERVICES=bully_node_0,bully_node_2,general_filter_0,general_filter_1,general_filter_2,stopwords_filter_0,stopwords_filter_1,stopwords_filter_2,downloader_0,downloader_1,downloader_2,sum_0,sum_1,sum_2,aggregation_0,aggregation_1,aggregation_2,word_map_0,word_map_1,word_map_2,word_reducer_0,word_reducer_1,word_reducer_2
     volumes:
     - /var/run/docker.sock:/var/run/docker.sock
   bully_node_2:
@@ -687,7 +706,7 @@ services:
     - PONG_PORT=9201
     - MAX_RETRIES=3
     - PYTHONUNBUFFERED=1
-    - MONITORED_SERVICES=bully_node_0,bully_node_1,general_filter_0,general_filter_1,general_filter_2,stopwords_filter_0,stopwords_filter_1,stopwords_filter_2,downloader_0,downloader_1,downloader_2,sum_0,sum_1,sum_2,aggregation_0,aggregation_1,aggregation_2
+    - MONITORED_SERVICES=bully_node_0,bully_node_1,general_filter_0,general_filter_1,general_filter_2,stopwords_filter_0,stopwords_filter_1,stopwords_filter_2,downloader_0,downloader_1,downloader_2,sum_0,sum_1,sum_2,aggregation_0,aggregation_1,aggregation_2,word_map_0,word_map_1,word_map_2,word_reducer_0,word_reducer_1,word_reducer_2
     volumes:
     - /var/run/docker.sock:/var/run/docker.sock
 volumes:
@@ -706,3 +725,9 @@ volumes:
   aggregation_state_0: {}
   aggregation_state_1: {}
   aggregation_state_2: {}
+  word_map_state_0: {}
+  word_map_state_1: {}
+  word_map_state_2: {}
+  word_reducer_state_0: {}
+  word_reducer_state_1: {}
+  word_reducer_state_2: {}
