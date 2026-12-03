@@ -2,261 +2,96 @@ from datetime import datetime
 import os
 import logging
 import signal
-import threading
 import zlib
 
 from common.logging_config import configure_logging
 from common import middleware, message_protocol
-from common.utils import word_item
-from common.utils.coordinator import coordinator
+from common.utils.q5_state import Q5State
+from common.utils.health import Health
 
 ID = int(os.environ["ID"])
 MOM_HOST = os.environ["MOM_HOST"]
 INPUT_QUEUE = os.environ["INPUT_QUEUE"]
-TOTAL_WORD_SUM_AMOUNT = int(os.environ["TOTAL_WORD_SUM_AMOUNT"])
-TOTAL_WORD_SUM_PREFIX = os.environ["TOTAL_WORD_SUM_PREFIX"]
-TOTAL_WORD_SUM_CONTROL_EXCHANGE = "TOTAL_WORD_SUM_CONTROL_EXCHANGE"
-MY_KEY = f"{TOTAL_WORD_SUM_PREFIX}_{ID}"
-ALL_KEYS = [f"{TOTAL_WORD_SUM_PREFIX}_{i}" for i in range(TOTAL_WORD_SUM_AMOUNT)]
-
-AVERAGE_JOIN_AMOUNT = int(os.environ["AVERAGE_JOIN_AMOUNT"])
 AVERAGE_JOIN_PREFIX = os.environ["AVERAGE_JOIN_PREFIX"]
-
 OUTPUT_QUEUE_2021 = os.environ["OUTPUT_QUEUE_2021"]
+STOPWORDS_FILTER_AMOUNT = int(os.environ["STOPWORDS_FILTER_AMOUNT"])
+AVERAGE_JOIN_AMOUNT = int(os.environ["AVERAGE_JOIN_AMOUNT"])
+AVERAGE_FILTER_AMOUNT = int(os.environ["AVERAGE_FILTER_AMOUNT"])
 
-def get_average_join_index(client_id: str, total_average_joins: int):
-    key = f"{client_id}".encode("utf-8")
-    return zlib.crc32(key) % total_average_joins
 
 class TotalWordSum:
     def __init__(self):
-        self.msg_count_by_client: dict[str, int] = {}
-        self.lock = threading.Lock()
+        self.state = Q5State("total_word_sum", ID)
+        self.input = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, f"{INPUT_QUEUE}_{ID}")
+        self.joins = [middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, f"{AVERAGE_JOIN_PREFIX}_{i}") for i in range(AVERAGE_JOIN_AMOUNT)]
+        self.filters = [middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, f"{OUTPUT_QUEUE_2021}_{i}") for i in range(AVERAGE_FILTER_AMOUNT)]
+        self.health = Health(9200, f"total_word_sum_{ID}", f"total_word_sum_{ID}")
 
-        self.sum_control_consumer = None
-        self.data_output_exchanges = []
-        self.expected_batches_by_client = {}
-
-        self.coordinator = coordinator.Coordinator(
-            self_key=MY_KEY,
-            participant_keys=ALL_KEYS,
-            get_local_count=self._get_local_count,
-            on_final=self._on_final_eof,
-        )
-
-        self.output_queue_2021 = None
-
-    def _process_data(self, client_id, batch):
-        word_counts_2020 = []
-        word_counts_2021 = []
-
-        for row in batch:
-            date_modified = datetime.strptime(
-                row.get("date_modified"), "%Y-%m-%d %H:%M:%S"
-            )
-
-            word_count = len(row.get("abstract", "").split())
-
-            if date_modified.year <= 2020:
-                word_counts_2020.append(word_count)
-            else:
-                word_counts_2021.append((row.get("url"), word_count))
-
-        join_index = get_average_join_index(
-            client_id, AVERAGE_JOIN_AMOUNT
-        )
-
-        join_exchange = self.data_output_exchanges[join_index]
-
-        join_exchange.send(
-            message_protocol.internal.serialize_batch(
-                [client_id, word_counts_2020 if word_counts_2020 else None]
-            )
-        )
-
-        self.output_queue_2021.send(
-            message_protocol.internal.serialize_batch(
-                [client_id, word_counts_2021 if word_counts_2021 else None]
-            )
-        )
-
-        with self.lock:
-            self.msg_count_by_client[client_id] = (
-                self.msg_count_by_client.get(client_id, 0) + 1
-            )
-
-    def _get_local_count(self, client_id):
-        with self.lock:
-            return self.msg_count_by_client.get(client_id, 0)
-
-    def _listen_control_messages(self):
-        self.sum_control_consumer = middleware.MessageMiddlewareExchangeRabbitMQ(
-            MOM_HOST, TOTAL_WORD_SUM_CONTROL_EXCHANGE, [MY_KEY]
-        )
-
-        sum_control_publisher = middleware.MessageMiddlewareExchangeRabbitMQ(
-            MOM_HOST, TOTAL_WORD_SUM_CONTROL_EXCHANGE, ALL_KEYS
-        )
-
-        self.data_output_exchanges = [
-            middleware.MessageMiddlewareExchangeRabbitMQ(
-                MOM_HOST,
-                AVERAGE_JOIN_PREFIX,
-                [f"{AVERAGE_JOIN_PREFIX}_{i}"],
-            )
-            for i in range(AVERAGE_JOIN_AMOUNT)
-        ]
-
-        self.output_queue_2021 = middleware.MessageMiddlewareQueueRabbitMQ(
-            MOM_HOST, OUTPUT_QUEUE_2021
-        )
-
-        def on_control_message(message, ack, nack):
-            # logging.debug("Received control message: %r", message)
-            self.coordinator.handle_message(
-                message, ack, nack, sum_control_publisher
-            )
-
-        try:
-            self.sum_control_consumer.start_consuming(on_control_message)
-        finally:
-            try:
-                self.sum_control_consumer.close()
-            except Exception as e:
-                logging.error(
-                    "Error occurred while closing sum control consumer: %s", e
-                )
-
-            try:
-                sum_control_publisher.close()
-            except Exception as e:
-                logging.error(
-                    "Error occurred while closing sum control publisher: %s", e
-                )
-
-            for exchange in self.data_output_exchanges:
-                try:
-                    exchange.close()
-                except Exception as e:
-                    logging.error(
-                        "Error occurred while closing an output exchange: %s", e
-                    )
-
-    def _on_final_eof(self, client_id, sender_id):
-        if sender_id != MY_KEY:
+    def advance(self, client):
+        state = self.state.get(client)
+        if state["closed"]:
             return
+        join = self.joins[zlib.crc32(client.encode()) % AVERAGE_JOIN_AMOUNT]
+        for msg_id, data in state["batches"].items():
+            source, words, articles, candidates = data
+            historical = f"h:{msg_id}"
+            if historical not in state["sent"]:
+                join.send(message_protocol.internal.serialize_batch([msg_id, ID, words, articles]))
+                self.state.record(client, "sent", historical)
+            recent = f"c:{msg_id}"
+            if recent not in state["sent"]:
+                index = int(msg_id.rsplit(":", 1)[1]) % AVERAGE_FILTER_AMOUNT
+                self.filters[index].send(message_protocol.internal.serialize_batch([msg_id, ID, candidates]))
+                self.state.record(client, "sent", recent)
+        if len(state["sources"]) != STOPWORDS_FILTER_AMOUNT:
+            return
+        for source, count in state["sources"].items():
+            actual = sum(data[0] == int(source) for data in state["batches"].values())
+            if actual > count:
+                raise ValueError(f"Too many Q5 batches from stopwords {source}")
+            if actual != count:
+                return
+        if "eof" not in state["sent"]:
+            counts = [0] * AVERAGE_FILTER_AMOUNT
+            for msg_id in state["batches"]:
+                counts[int(msg_id.rsplit(":", 1)[1]) % AVERAGE_FILTER_AMOUNT] += 1
+            join.send(message_protocol.internal.serialize_eof([client, ID, len(state["batches"]), counts]))
+            self.state.record(client, "sent", "eof")
+            self.state.record(client, "closed", "")
 
-        with self.lock:
-            total_batches = self.expected_batches_by_client.pop(client_id)
-            self.msg_count_by_client.pop(client_id, None)
-        
-        join_index = get_average_join_index(
-            client_id, AVERAGE_JOIN_AMOUNT
-        )
-
-        self.data_output_exchanges[join_index].send(
-            message_protocol.internal.serialize_eof(
-                [client_id, total_batches]
-            )
-        )
-
-        with self.lock:
-            self.msg_count_by_client.pop(client_id, None)
-
-    def process_data_messsage(
-        self, message, ack, nack, sum_control_publisher
-    ):
+    def consume(self, message, ack, nack):
         cmd, payload = message_protocol.internal.deserialize(message)
-
-        if cmd == message_protocol.constants.ExternalCommand.CMD_BATCH:
-            self._process_data(*payload)
-        elif cmd == message_protocol.constants.ExternalCommand.CMD_EOF:
-            client_id, total_batches = payload
-
-            with self.lock:
-                self.expected_batches_by_client[client_id] = total_batches
-
-            logging.info(
-                "TotalWordSum %s received EOF for client %s (%s batches)",
-                ID,
-                client_id,
-                total_batches,
-            )
-
-            self.coordinator.begin(
-                client_id,
-                total_batches,
-                sum_control_publisher,
-            )
-
+        if cmd == message_protocol.constants.InternalCommand.CMD_BATCH:
+            msg_id, rows = payload
+            client = msg_id.rsplit(":", 1)[0]
+            source = (int(msg_id.rsplit(":", 1)[1]) - 1) % STOPWORDS_FILTER_AMOUNT
+            historical = [len(row.get("abstract", "").split()) for row in rows
+                          if datetime.strptime(row["date_modified"], "%Y-%m-%d %H:%M:%S").year <= 2020
+                          and row.get("abstract_present", True)]
+            candidates = [[row["url"], len(row.get("abstract", "").split())] for row in rows if datetime.strptime(row["date_modified"], "%Y-%m-%d %H:%M:%S").year > 2020]
+            self.state.record(client, "batch", [msg_id, [source, sum(historical), len(historical), candidates]])
+        elif cmd == message_protocol.constants.InternalCommand.CMD_EOF:
+            client, source, count = payload
+            logging.info("TotalWordSum %s received EOF for client %s (%s batches)", ID, client, count)
+            self.state.record(client, "source", [source, count])
+        else:
+            raise ValueError("Unknown Q5 sum command")
+        self.advance(client)
         ack()
 
     def start(self):
+        self.health.start()
         logging.info("TotalWordSum %s started", ID)
-        control_thread = threading.Thread(
-            target=self._listen_control_messages,
-            name="total-word-sum-control-consumer",
-        )
-        control_thread.start()
-
-        input_queue = middleware.MessageMiddlewareQueueRabbitMQ(
-            MOM_HOST, INPUT_QUEUE
-        )
-
-        main_sum_control_publisher = (
-            middleware.MessageMiddlewareExchangeRabbitMQ(
-                MOM_HOST,
-                TOTAL_WORD_SUM_CONTROL_EXCHANGE,
-                ALL_KEYS,
-            )
-        )
-
-        def _signal_handler(signum, frame):
-            try:
-                input_queue.stop_consuming()
-            except Exception as e:
-                logging.error(
-                    "Error occurred while stopping input queue: %s", e
-                )
-
-            if self.sum_control_consumer:
-                try:
-                    self.sum_control_consumer.stop_consuming_threadsafe()
-                except Exception as e:
-                    logging.error(
-                        "Error occurred while stopping control consumer: %s", e
-                    )
-
-        signal.signal(signal.SIGTERM, _signal_handler)
-        signal.signal(signal.SIGINT, _signal_handler)
-
-        def on_data_message(message, ack, nack):
-            self.process_data_messsage(
-                message,
-                ack,
-                nack,
-                main_sum_control_publisher,
-            )
-
+        signal.signal(signal.SIGTERM, lambda *_: self.input.stop_consuming())
         try:
-            input_queue.start_consuming(on_data_message)
+            for client in list(self.state.clients):
+                self.advance(client)
+            self.input.start_consuming(self.consume)
         finally:
-            if control_thread and control_thread.is_alive():
-                control_thread.join()
-
-            try:
-                input_queue.close()
-            except Exception as e:
-                logging.error(
-                    "Error occurred while closing input queue: %s", e
-                )
-
-            try:
-                main_sum_control_publisher.close()
-            except Exception as e:
-                logging.error(
-                    "Error occurred while closing main control publisher: %s", e
-                )
+            self.input.close()
+            for queue in self.joins + self.filters:
+                queue.close()
+            self.health.close()
 
 
 def main():

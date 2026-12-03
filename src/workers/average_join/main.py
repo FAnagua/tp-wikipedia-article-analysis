@@ -3,129 +3,78 @@ import logging
 import signal
 
 from common.logging_config import configure_logging
+from common.utils.q5_state import Q5State
 from common import middleware, message_protocol
+from common.utils.health import Health
 
 ID = int(os.environ["ID"])
 MOM_HOST = os.environ["MOM_HOST"]
 OUTPUT_QUEUE = os.environ["OUTPUT_QUEUE"]
-AVERAGE_JOIN_AMOUNT = int(os.environ["AVERAGE_JOIN_AMOUNT"])
 AVERAGE_JOIN_PREFIX = os.environ["AVERAGE_JOIN_PREFIX"]
+TOTAL_WORD_SUM_AMOUNT = int(os.environ["TOTAL_WORD_SUM_AMOUNT"])
+AVERAGE_FILTER_AMOUNT = int(os.environ["AVERAGE_FILTER_AMOUNT"])
 
 class AverageJoin:
-
     def __init__(self):
-        self.input_exchange = middleware.MessageMiddlewareExchangeRabbitMQ(
-            MOM_HOST, AVERAGE_JOIN_PREFIX, [f"{AVERAGE_JOIN_PREFIX}_{ID}"]
-        )
-        self.output_queue = middleware.MessageMiddlewareQueueRabbitMQ(
-            MOM_HOST, OUTPUT_QUEUE
-        )
+        self.state = Q5State("average_join", ID)
+        self.input = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, f"{AVERAGE_JOIN_PREFIX}_{ID}")
+        self.filters = [middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, f"{OUTPUT_QUEUE}_{i}") for i in range(AVERAGE_FILTER_AMOUNT)]
+        self.health = Health(9200, f"average_join_{ID}", f"average_join_{ID}")
 
-        self.total_words_by_client: dict[str, int] = {}
-        self.total_abstracts_by_client: dict[str, int] = {}
-        self.received_batches_by_client: dict[str, int] = {}
-        self.expected_batches_by_client: dict[str, int] = {}
-
-        signal.signal(signal.SIGTERM, self._signal_handler)
-        signal.signal(signal.SIGINT, self._signal_handler)
-
-    def _signal_handler(self, signum, frame):
-        try:
-            self.input_exchange.stop_consuming()
-        except Exception as e:
-            logging.error("Error occurred while stopping consumption: %s", e)
-
-    def _process_data(self, client_id, words_batch):
-        self.received_batches_by_client[client_id] = (
-            self.received_batches_by_client.get(client_id, 0) + 1
-        )
-
-        if words_batch is not None:
-            self.total_words_by_client[client_id] = (
-                self.total_words_by_client.get(client_id, 0) + sum(words_batch)
-            )
-
-            self.total_abstracts_by_client[client_id] = (
-                self.total_abstracts_by_client.get(client_id, 0) + len(words_batch)
-            )
-
-        self._try_finalize_client(client_id)
-
-
-    def _process_eof(self, client_id, total_batches):
-        logging.info("AverageJoin %s received EOF for client %s (%s batches)", ID, client_id, total_batches)
-
-        self.expected_batches_by_client[client_id] = total_batches
-
-        self._try_finalize_client(client_id)
-
-
-    def _try_finalize_client(self, client_id):
-        expected = self.expected_batches_by_client.get(client_id)
-
-        if expected is None:
+    def advance(self, client):
+        state = self.state.get(client)
+        if state["closed"] or len(state["sources"]) != TOTAL_WORD_SUM_AMOUNT:
             return
+        for source, data in state["sources"].items():
+            count, destinations = data
+            if len(destinations) != AVERAGE_FILTER_AMOUNT or sum(destinations) != count:
+                raise ValueError("Invalid Q5 destination counts")
+            actual = sum(batch[0] == int(source) for batch in state["batches"].values())
+            if actual > count:
+                raise ValueError("Too many Q5 historical batches")
+            if actual != count:
+                return
+        words = sum(batch[1] for batch in state["batches"].values())
+        articles = sum(batch[2] for batch in state["batches"].values())
+        logging.info("Client %s - Average words per abstract (<= 2020): %.2f", client, words / articles if articles else 0)
+        for index, queue in enumerate(self.filters):
+            marker = f"average:{index}"
+            if marker not in state["sent"]:
+                expected = [state["sources"][str(source)][1][index] for source in range(TOTAL_WORD_SUM_AMOUNT)]
+                queue.send(message_protocol.internal.serialize_average_broadcast([client, words, articles, expected]))
+                self.state.record(client, "sent", marker)
+        self.state.record(client, "closed", "")
 
-        received = self.received_batches_by_client.get(client_id, 0)
-
-        if received < expected:
-            return
-
-        if received > expected:
-            logging.warning(
-                "Client %s: received more batches than expected (%s/%s)",
-                client_id,
-                received,
-                expected,
-            )
-            return
-
-        total_words = self.total_words_by_client.pop(client_id, 0)
-        total_abstracts = self.total_abstracts_by_client.pop(client_id, 0)
-
-        average = (
-            total_words / total_abstracts
-            if total_abstracts > 0
-            else 0
-        )
-
-        logging.info("Client %s - Average words per abstract (<= 2020): %.2f", client_id, average)
-
-        self.output_queue.send(
-            message_protocol.internal.serialize_eof(
-                [client_id, average, expected]
-            )
-        )
-
-        self.received_batches_by_client.pop(client_id, None)
-        self.expected_batches_by_client.pop(client_id, None)
-
-
-    def process_data_messsage(self, message, ack, nack):
-        cmd, payload = message_protocol.internal.deserialize(message)
+    def consume(self, message, ack, nack):
         logging.debug("Received message for processing: %s", message)
-
-        if cmd == message_protocol.constants.ExternalCommand.CMD_BATCH:
-            self._process_data(*payload)
-        elif cmd == message_protocol.constants.ExternalCommand.CMD_EOF:
-            self._process_eof(*payload)
-
+        cmd, payload = message_protocol.internal.deserialize(message)
+        if cmd == message_protocol.constants.InternalCommand.CMD_BATCH:
+            msg_id, source, words, articles = payload
+            client = msg_id.rsplit(":", 1)[0]
+            self.state.record(client, "batch", [msg_id, [source, words, articles]])
+        elif cmd == message_protocol.constants.InternalCommand.CMD_EOF:
+            client, source, count, destinations = payload
+            logging.info("AverageJoin %s received EOF for client %s (%s batches)", ID, client, count)
+            self.state.record(client, "source", [source, [count, destinations]])
+        else:
+            raise ValueError("Unknown Q5 join command")
+        self.advance(client)
         ack()
 
     def start(self):
+        self.health.start()
         logging.info("AverageJoin %s started", ID)
-        try:
-            self.input_exchange.start_consuming(self.process_data_messsage)
-        finally:
-            try:
-                self.input_exchange.close()
-            except Exception as e:
-                logging.error("Error occurred while closing input exchange: %s", e)
 
-            try:
-                self.output_queue.close()
-            except Exception as e:
-                logging.error("Error occurred while closing output queue: %s", e)
+        signal.signal(signal.SIGTERM, lambda *_: self.input.stop_consuming())
+        try:
+            for client in list(self.state.clients):
+                self.advance(client)
+            self.input.start_consuming(self.consume)
+        finally:
+            self.input.close()
+            for queue in self.filters:
+                queue.close()
+            self.health.close()
 
 
 def main():

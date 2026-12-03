@@ -1,338 +1,80 @@
 import os
 import logging
 import signal
-import threading
-import csv
-
-from common.logging_config import configure_logging
 from common import middleware, message_protocol
-from common.utils.coordinator import coordinator
+from common.logging_config import configure_logging
+from common.utils.q5_state import Q5State
+from common.utils.health import Health
 
 ID = int(os.environ["ID"])
 MOM_HOST = os.environ["MOM_HOST"]
 INPUT_QUEUE = os.environ["INPUT_QUEUE"]
 OUTPUT_QUEUE = os.environ["OUTPUT_QUEUE"]
-AVERAGE_FILTER_AMOUNT = int(os.environ["AVERAGE_FILTER_AMOUNT"])
-AVERAGE_FILTER_PREFIX = os.environ["AVERAGE_FILTER_PREFIX"]
-AVERAGE_FILTER_CONTROL_EXCHANGE = "AVERAGE_FILTER_CONTROL_EXCHANGE"
+TOTAL_WORD_SUM_AMOUNT = int(os.environ["TOTAL_WORD_SUM_AMOUNT"])
 BATCH_SIZE = int(os.environ["BATCH_SIZE"])
-MY_KEY = f"{AVERAGE_FILTER_PREFIX}_{ID}"
-ALL_KEYS = [f"{AVERAGE_FILTER_PREFIX}_{i}" for i in range(AVERAGE_FILTER_AMOUNT)]
+
 
 class AverageFilter:
     def __init__(self):
-        self.msg_count_by_client: dict[str, int] = {}
-        self.lock = threading.Lock()
+        self.state = Q5State("average_filter", ID)
+        self.input = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, f"{INPUT_QUEUE}_{ID}")
+        self.output = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, OUTPUT_QUEUE)
+        self.health = Health(9200, f"average_filter_{ID}", f"average_filter_{ID}")
 
-        self.sum_control_consumer = None
-        self.data_output_exchanges = []
-        self.expected_batches_by_client = {}
-        
-        self.average_by_client = {}
-        # self.pending_messages_by_client = {}
-
-        self.output_queue = middleware.MessageMiddlewareQueueRabbitMQ(
-            MOM_HOST, OUTPUT_QUEUE
-        )
-
-        self.coordinator = coordinator.Coordinator(
-            self_key=MY_KEY,
-            participant_keys=ALL_KEYS,
-            get_local_count=self._get_local_count,
-            on_final=self._on_final_eof,
-        )
-
-        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-        self.pending_dir = os.path.join(base_dir, "pending")
-        os.makedirs(self.pending_dir, exist_ok=True)
-
-        self.pending_file = os.path.join(
-            self.pending_dir,
-            f"{MY_KEY}.csv"
-        )
-
-    def _process_data(self, client_id, batch):
-        # TotalWordSum puede enviar None como batch, lo cual significa que no hay datos para procesar
-        if batch is None:
-            batch = []
-        logging.debug("Processing data for client %s with batch size %s", client_id, len(batch))
-        send_batch = []
-
-        with self.lock:
-            if client_id not in self.average_by_client:
-                self.save_pending_messages(client_id, batch)
-            
-            else:
-                average = self.average_by_client[client_id]
-
-                for message in batch:
-                    url, word_count = message
-                    if word_count > average:
-                        send_batch.append((url, word_count))
-                    if len(send_batch) >= BATCH_SIZE:
-                        self.output_queue.send(
-                            message_protocol.internal.serialize_results_query_5(
-                                [client_id, send_batch]
-                            )
-                        )
-                        send_batch = []
-
-                if len(send_batch) > 0:
-                    self.output_queue.send(
-                        message_protocol.internal.serialize_results_query_5(
-                            [client_id, send_batch]
-                        )
-                    )
-            self.msg_count_by_client[client_id] = self.msg_count_by_client.get(client_id, 0) + 1
-
-    def _get_local_count(self, client_id):
-        with self.lock:
-            return self.msg_count_by_client.get(client_id, 0)
-
-    def save_pending_messages(self, client_id, batch):
-        if not batch:
+    def advance(self, client):
+        state = self.state.get(client)
+        if state["closed"] or state["average"] is None:
             return
-
-        file_exists = (
-            os.path.exists(self.pending_file)
-            and os.path.getsize(self.pending_file) > 0
-        )
-
-        with open(self.pending_file, "a", newline="", encoding="utf-8") as f:
-            writer = csv.writer(f)
-
-            if not file_exists:
-                writer.writerow(["client_id", "url", "word_count"])
-
-            for url, word_count in batch:
-                writer.writerow([client_id, url, word_count])
-
-    def _listen_control_messages(self):
-        self.sum_control_consumer = middleware.MessageMiddlewareExchangeRabbitMQ(
-            MOM_HOST, AVERAGE_FILTER_CONTROL_EXCHANGE, [MY_KEY]
-        )
-
-        sum_control_publisher = middleware.MessageMiddlewareExchangeRabbitMQ(
-            MOM_HOST, AVERAGE_FILTER_CONTROL_EXCHANGE, ALL_KEYS
-        )
-
-        def on_control_message(message, ack, nack):
-            logging.debug("Received control message: %r", message)
-            
-            cmd, payload = message_protocol.internal.deserialize(message)
-
-            if cmd == message_protocol.constants.InternalCommand.CMD_AVERAGE:
-                client_id, average = payload
-                with self.lock:
-                    self.average_by_client[client_id] = average
-
-                logging.debug("Average received for client %s: %.2f", client_id, average)
-
-                self.flush_messages(client_id)
-                ack()
-            else:
-                self.coordinator.handle_message(
-                    message, ack, nack, sum_control_publisher
-                )
-
-        try:
-            self.sum_control_consumer.start_consuming(on_control_message)
-        finally:
-            try:
-                self.sum_control_consumer.close()
-            except Exception as e:
-                logging.error(
-                    "Error occurred while closing sum control consumer: %s", e
-                )
-
-            try:
-                sum_control_publisher.close()
-            except Exception as e:
-                logging.error(
-                    "Error occurred while closing sum control publisher: %s", e
-                )
-
-            for exchange in self.data_output_exchanges:
-                try:
-                    exchange.close()
-                except Exception as e:
-                    logging.error(
-                        "Error occurred while closing an output exchange: %s", e
-                    )
-
-    def _on_final_eof(self, client_id, sender_id):
-        # liberar recursos
-        if sender_id != MY_KEY:
-            return
-        
-        logging.debug("Final EOF received for client %s from sender %s", client_id, sender_id)
-
-        #LOCK
-        self.output_queue.send(
-            message_protocol.internal.serialize_end_q5(client_id)
-        )
-
-        # with self.lock:
-        #     total_batches = self.expected_batches_by_client.pop(client_id)
-        #     self.msg_count_by_client.pop(client_id, None)
-
-        # with self.lock:
-        #     self.msg_count_by_client.pop(client_id, None)
-
-    def flush_messages(self, client_id):
-        with self.lock:
-            average = self.average_by_client[client_id]
-
-            if not os.path.exists(self.pending_file):
+        words, articles, expected = state["average"]
+        if len(expected) != TOTAL_WORD_SUM_AMOUNT:
+            raise ValueError("Invalid Q5 average source counts")
+        fragments = 0
+        for msg_id, data in state["batches"].items():
+            source, candidates = data
+            selected = [[url, count] for url, count in candidates if count * articles > words] if articles else [[url, count] for url, count in candidates if count > 0]
+            for index, start in enumerate(range(0, len(selected), BATCH_SIZE)):
+                marker = f"result:{msg_id}:{index}"
+                fragments += 1
+                if marker not in state["sent"]:
+                    self.output.send(message_protocol.internal.serialize_results_query_5([client, ID, msg_id, index, selected[start:start + BATCH_SIZE]]))
+                    self.state.record(client, "sent", marker)
+        for source, count in enumerate(expected):
+            actual = sum(data[0] == source for data in state["batches"].values())
+            if actual > count:
+                raise ValueError("Too many Q5 candidates")
+            if actual != count:
                 return
+        if "end" not in state["sent"]:
+            self.output.send(message_protocol.internal.serialize_end_q5([client, ID, fragments]))
+            self.state.record(client, "sent", "end")
+            self.state.record(client, "closed", "")
 
-            temp_file = self.pending_file + ".tmp"
-            batch = []
-
-            with open(self.pending_file, "r", newline="", encoding="utf-8") as infile, \
-                open(temp_file, "w", newline="", encoding="utf-8") as outfile:
-
-                reader = csv.reader(infile)
-                writer = csv.writer(outfile)
-
-                header = next(reader, None)
-                if header:
-                    writer.writerow(header)
-
-                for row in reader:
-                    stored_client_id, url, word_count = row
-
-                    if stored_client_id == client_id:
-                        if int(word_count) > average:
-                            batch.append((url, int(word_count)))
-
-                        if len(batch) >= BATCH_SIZE:
-                            self.output_queue.send(
-                                message_protocol.internal.serialize_results_query_5(
-                                    [client_id, batch]
-                                )
-                            )
-                            batch = []
-                    else:
-                        writer.writerow(row)
-
-                if batch:
-                    self.output_queue.send(
-                        message_protocol.internal.serialize_results_query_5(
-                            [client_id, batch]
-                        )
-                    )
-
-            os.replace(temp_file, self.pending_file)
-
-    def broadcast_average(self, client_id, average, sum_control_publisher: middleware.MessageMiddlewareExchangeRabbitMQ):
-        logging.debug("Broadcasting average for client %s: %.2f", client_id, average)
-
-        sum_control_publisher.send_excluded(
-            [MY_KEY],
-            message_protocol.internal.serialize_average_broadcast(
-                [client_id, average]
-            )
-        )
-
-        self.flush_messages(client_id)
-
-    def process_data_messsage(
-        self, message, ack, nack, sum_control_publisher
-    ):
+    def consume(self, message, ack, nack):
         cmd, payload = message_protocol.internal.deserialize(message)
-
-        if cmd == message_protocol.constants.ExternalCommand.CMD_BATCH:
-            self._process_data(*payload)
-        elif cmd == message_protocol.constants.ExternalCommand.CMD_EOF:
-            client_id, average, total_batches = payload
-
-            with self.lock:
-                self.expected_batches_by_client[client_id] = total_batches
-                self.average_by_client[client_id] = average
-
-            logging.info("AverageFilter %s received EOF for client %s (%s batches)", ID, client_id, total_batches)
-
-            self.broadcast_average(client_id, average, sum_control_publisher)
-
-            self.coordinator.begin(
-                client_id,
-                total_batches,
-                sum_control_publisher,
-            )
-
+        if cmd == message_protocol.constants.InternalCommand.CMD_BATCH:
+            msg_id, source, candidates = payload
+            client = msg_id.rsplit(":", 1)[0]
+            self.state.record(client, "batch", [msg_id, [source, candidates]])
+        elif cmd == message_protocol.constants.InternalCommand.CMD_AVERAGE:
+            client, words, articles, expected = payload
+            self.state.record(client, "average", [words, articles, expected])
+        else:
+            raise ValueError("Unknown Q5 filter command")
+        self.advance(client)
         ack()
 
     def start(self):
+        self.health.start()
         logging.info("AverageFilter %s started", ID)
-        control_thread = threading.Thread(
-            target=self._listen_control_messages,
-            name="average-filter-control-consumer",
-        )
-        control_thread.start()
-
-        input_queue = middleware.MessageMiddlewareQueueRabbitMQ(
-            MOM_HOST, INPUT_QUEUE
-        )
-
-        main_sum_control_publisher = (
-            middleware.MessageMiddlewareExchangeRabbitMQ(
-                MOM_HOST,
-                AVERAGE_FILTER_CONTROL_EXCHANGE,
-                ALL_KEYS,
-            )
-        )
-
-        def _signal_handler(signum, frame):
-            try:
-                input_queue.stop_consuming()
-            except Exception as e:
-                logging.error(
-                    "Error occurred while stopping input queue: %s", e
-                )
-
-            if self.sum_control_consumer:
-                try:
-                    self.sum_control_consumer.stop_consuming_threadsafe()
-                except Exception as e:
-                    logging.error(
-                        "Error occurred while stopping control consumer: %s", e
-                    )
-
-        signal.signal(signal.SIGTERM, _signal_handler)
-        signal.signal(signal.SIGINT, _signal_handler)
-
-        def on_data_message(message, ack, nack):
-            self.process_data_messsage(
-                message,
-                ack,
-                nack,
-                main_sum_control_publisher,
-            )
-
+        signal.signal(signal.SIGTERM, lambda *_: self.input.stop_consuming())
         try:
-            input_queue.start_consuming(on_data_message)
+            for client in list(self.state.clients):
+                self.advance(client)
+            self.input.start_consuming(self.consume)
         finally:
-            if control_thread and control_thread.is_alive():
-                control_thread.join()
-
-            try:
-                input_queue.close()
-            except Exception as e:
-                logging.error("Error occurred while closing input queue: %s", e)
-
-            try:
-                self.output_queue.close()
-            except Exception as e:
-                logging.error("Error occurred while closing output queue: %s", e)
-
-            try:
-                main_sum_control_publisher.close()
-            except Exception as e:
-                logging.error(
-                    "Error occurred while closing main control publisher: %s", e
-                )
+            self.input.close()
+            self.output.close()
+            self.health.close()
 
 
 def main():

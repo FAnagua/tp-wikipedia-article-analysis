@@ -59,7 +59,7 @@ def create_rabbitmq():
         ],
     }
 
-def create_gateway():
+def create_gateway(word_reducer_amount, average_filter_amount):
     return {
         "build": {
             "context": "./src/",
@@ -73,6 +73,8 @@ def create_gateway():
         },
         "environment": [
             "INPUT_QUEUE=results_queue",
+            f"WORD_REDUCER_AMOUNT={word_reducer_amount}",
+            f"AVERAGE_FILTER_AMOUNT={average_filter_amount}",
             "MOM_HOST=rabbitmq",
             "OUTPUT_QUEUE_QUERY_1_2=input_queue_1_2",
             "OUTPUT_QUEUE_QUERY_3_4_5=input_queue_3_4_5",
@@ -136,13 +138,14 @@ def create_worker_general_filter(worker_id, amount, downloader_amount):
         ],
     }
 
-def create_worker_stopword_filter(worker_id):
+def create_worker_stopword_filter(worker_id, sum_amount, word_map_amount, total_word_sum_amount):
     return {
         "build": {
             "context": "./src/",
             "dockerfile": "workers/stopwords_filter/Dockerfile",
         },
         "container_name": f"stopwords_filter_{worker_id}",
+        "volumes": [f"stopwords_filter_state_{worker_id}:/query-state"],
         "depends_on": [
             "gateway",
         ],
@@ -153,6 +156,9 @@ def create_worker_stopword_filter(worker_id):
             "OUTPUT_QUEUE_QUERY_3=queue_query_3",
             "OUTPUT_QUEUE_QUERY_4=queue_query_4",
             "OUTPUT_QUEUE_QUERY_5=queue_query_5",
+            f"SUM_AMOUNT={sum_amount}",
+            f"TOTAL_WORD_SUM_AMOUNT={total_word_sum_amount}",
+            f"WORD_MAP_AMOUNT={word_map_amount}",
             "PYTHONUNBUFFERED=1",
         ],
     }
@@ -180,13 +186,14 @@ def create_worker_downloader(worker_id, amount, general_filter_amount):
         ],
     }
 
-def create_worker_word_map(worker_id, word_map_amount, reducer_amount):
+def create_worker_word_map(worker_id, word_map_amount, reducer_amount, stopword_filter_amount):
     return {
         "build": {
             "context": "./src/",
             "dockerfile": "workers/word_map/Dockerfile",
         },
         "container_name": f"word_map_{worker_id}",
+        "volumes": [f"word_map_state_{worker_id}:/query-state"],
         "depends_on": [
             "gateway",
         ],
@@ -196,6 +203,7 @@ def create_worker_word_map(worker_id, word_map_amount, reducer_amount):
             "INPUT_QUEUE=queue_query_3",
             f"MAP_AMOUNT={word_map_amount}",
             "MAP_PREFIX=word_map",
+            f"STOPWORDS_FILTER_AMOUNT={stopword_filter_amount}",
             f"BATCH_SIZE={BATCH_SIZE}",
             "REDUCER_PREFIX=word_reducer",
             f"REDUCER_AMOUNT={reducer_amount}",
@@ -210,6 +218,7 @@ def create_worker_word_reducer(worker_id, reducer_amount, map_amount):
             "dockerfile": "workers/word_reducer/Dockerfile",
         },
         "container_name": f"word_reducer_{worker_id}",
+        "volumes": [f"word_reducer_state_{worker_id}:/query-state"],
         "depends_on": [
             "gateway",
         ],
@@ -224,13 +233,14 @@ def create_worker_word_reducer(worker_id, reducer_amount, map_amount):
         ],
     }
 
-def create_sum(sum_id, sum_amount, agg_amount):
+def create_sum(sum_id, sum_amount, agg_amount, stopwords_filter_amount):
     return {
         "build": {
             "context": "./src/",
             "dockerfile": "workers/repeated_word_sum/Dockerfile",
         },
         "container_name": f"sum_{sum_id}",
+        "volumes": [f"sum_state_{sum_id}:/query-state"],
         "depends_on": [
             "gateway",
         ],
@@ -239,8 +249,9 @@ def create_sum(sum_id, sum_amount, agg_amount):
             "AGGREGATION_PREFIX=aggregation",
             f"ID={sum_id}",
             "MOM_HOST=rabbitmq",
-            "INPUT_QUEUE=queue_query_4",
+            f"INPUT_QUEUE=queue_query_4_{sum_id}",
             f"SUM_AMOUNT={sum_amount}",
+            f"STOPWORDS_FILTER_AMOUNT={stopwords_filter_amount}",
             "SUM_PREFIX=sum",
             "PYTHONUNBUFFERED=1",
         ],
@@ -253,6 +264,7 @@ def create_agg(agg_id, sum_amount, agg_amount):
             "dockerfile": "workers/word_aggregator/Dockerfile",
         },
         "container_name": f"aggregation_{agg_id}",
+        "volumes": [f"aggregation_state_{agg_id}:/query-state"],
         "depends_on": [
             "gateway",
         ],
@@ -268,18 +280,21 @@ def create_agg(agg_id, sum_amount, agg_amount):
         ],
     }
 
-def create_total_word_sum(total_word_sum_id, average_join_amount, total_word_sum_amount):
+def create_total_word_sum(total_word_sum_id, average_join_amount, total_word_sum_amount, stopword_filter_amount, average_filter_amount):
     return {
         "build": {
             "context": "./src/",
             "dockerfile": "workers/total_word_sum/Dockerfile",
         },
         "container_name": f"total_word_sum_{total_word_sum_id}",
+        "volumes": [f"total_word_sum_state_{total_word_sum_id}:/query-state"],
         "depends_on": [
             "gateway",
         ],
         "environment": [
             f"AVERAGE_JOIN_AMOUNT={average_join_amount}",
+            f"AVERAGE_FILTER_AMOUNT={average_filter_amount}",
+            f"STOPWORDS_FILTER_AMOUNT={stopword_filter_amount}",
             "AVERAGE_JOIN_PREFIX=average_join",
             f"ID={total_word_sum_id}",
             "MOM_HOST=rabbitmq",
@@ -291,18 +306,20 @@ def create_total_word_sum(total_word_sum_id, average_join_amount, total_word_sum
         ],
     }
 
-def create_average_join(average_join_id, average_join_amount, total_word_sum_amount):
+def create_average_join(average_join_id, average_join_amount, total_word_sum_amount, average_filter_amount):
     return {
         "build": {
             "context": "./src/",
             "dockerfile": "workers/average_join/Dockerfile",
         },
         "container_name": f"average_join_{average_join_id}",
+        "volumes": [f"average_join_state_{average_join_id}:/query-state"],
         "depends_on": [
             "gateway",
         ],
         "environment": [
             f"AVERAGE_JOIN_AMOUNT={average_join_amount}",
+            f"AVERAGE_FILTER_AMOUNT={average_filter_amount}",
             "AVERAGE_JOIN_PREFIX=average_join",
             f"ID={average_join_id}",
             "MOM_HOST=rabbitmq",
@@ -313,18 +330,20 @@ def create_average_join(average_join_id, average_join_amount, total_word_sum_amo
         ],
     }
 
-def create_average_filter(average_filter_id, average_filter_amount):
+def create_average_filter(average_filter_id, average_filter_amount, total_word_sum_amount):
     return {
         "build": {
             "context": "./src/",
             "dockerfile": "workers/average_filter/Dockerfile",
         },
         "container_name": f"average_filter_{average_filter_id}",
+        "volumes": [f"average_filter_state_{average_filter_id}:/query-state"],
         "depends_on": [
             "gateway",
         ],
         "environment": [
             f"AVERAGE_FILTER_AMOUNT={average_filter_amount}",
+            f"TOTAL_WORD_SUM_AMOUNT={total_word_sum_amount}",
             "AVERAGE_FILTER_PREFIX=average_filter",
             f"ID={average_filter_id}",
             "MOM_HOST=rabbitmq",
@@ -353,10 +372,11 @@ def generate_compose(
 
     # Servicios únicos
     services["rabbitmq"] = create_rabbitmq()
-    services["gateway"] = create_gateway()
+    services["gateway"] = create_gateway(word_reducer_amount, average_filter_amount)
     services["gateway"]["environment"].extend([
         f"GENERAL_FILTER_AMOUNT={general_filter_workers}",
         f"DOWNLOADER_AMOUNT={downloader_workers}",
+        f"STOPWORDS_FILTER_AMOUNT={stopword_filter_workers}",
     ])
 
     # Clientes
@@ -369,21 +389,21 @@ def generate_compose(
 
     # Stopword Filter Workers
     for worker_id in range(stopword_filter_workers):
-        services[f"stopwords_filter_{worker_id}"] = create_worker_stopword_filter(worker_id)
+        services[f"stopwords_filter_{worker_id}"] = create_worker_stopword_filter(worker_id, sum_amount, word_map_amount, total_word_sum_amount)
 
     # Downloader Workers
     for worker_id in range(downloader_workers):
         services[f"downloader_{worker_id}"] = create_worker_downloader(worker_id, downloader_workers, general_filter_workers)
 
     for sum_id in range(sum_amount):
-        services[f"sum_{sum_id}"] = create_sum(sum_id, sum_amount, agg_amount)
+        services[f"sum_{sum_id}"] = create_sum(sum_id, sum_amount, agg_amount, stopword_filter_workers)
 
     for agg_id in range(agg_amount):
         services[f"aggregation_{agg_id}"] = create_agg(agg_id, sum_amount, agg_amount)
     
     # Word Map Workers
     for worker_id in range(word_map_amount):
-        services[f"word_map_{worker_id}"] = create_worker_word_map(worker_id, word_map_amount, word_reducer_amount)
+        services[f"word_map_{worker_id}"] = create_worker_word_map(worker_id, word_map_amount, word_reducer_amount, stopword_filter_workers)
 
     # Word Reducer Workers
     for worker_id in range(word_reducer_amount):
@@ -391,15 +411,15 @@ def generate_compose(
 
     # Total word sum
     for total_word_sum_id in range(total_word_sum_amount):
-        services[f"total_word_sum_{total_word_sum_id}"] = create_total_word_sum(total_word_sum_id, average_join_amount, total_word_sum_amount)
+        services[f"total_word_sum_{total_word_sum_id}"] = create_total_word_sum(total_word_sum_id, average_join_amount, total_word_sum_amount, stopword_filter_workers, average_filter_amount)
 
     # Average join
     for average_join_id in range(average_join_amount):
-        services[f"average_join_{average_join_id}"] = create_average_join(average_join_id, average_join_amount, total_word_sum_amount)
+        services[f"average_join_{average_join_id}"] = create_average_join(average_join_id, average_join_amount, total_word_sum_amount, average_filter_amount)
 
     # Average filter
     for average_filter_id in range(average_filter_amount):
-        services[f"average_filter_{average_filter_id}"] = create_average_filter(average_filter_id, average_filter_amount)
+        services[f"average_filter_{average_filter_id}"] = create_average_filter(average_filter_id, average_filter_amount, total_word_sum_amount)
 
     monitored_workers = list(services)
     services.update(create_watchdogs(watchdogs, monitored_workers))
@@ -411,6 +431,14 @@ def generate_compose(
         "volumes": {
             **{f"general_filter_state_{i}": {} for i in range(general_filter_workers)},
             **{f"downloader_state_{i}": {} for i in range(downloader_workers)},
+            **{f"stopwords_filter_state_{i}": {} for i in range(stopword_filter_workers)},
+            **{f"word_map_state_{i}": {} for i in range(word_map_amount)},
+            **{f"word_reducer_state_{i}": {} for i in range(word_reducer_amount)},
+            **{f"sum_state_{i}": {} for i in range(sum_amount)},
+            **{f"aggregation_state_{i}": {} for i in range(agg_amount)},
+            **{f"total_word_sum_state_{i}": {} for i in range(total_word_sum_amount)},
+            **{f"average_join_state_{i}": {} for i in range(average_join_amount)},
+            **{f"average_filter_state_{i}": {} for i in range(average_filter_amount)},
         },
     }
 

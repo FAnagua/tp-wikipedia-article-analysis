@@ -37,7 +37,7 @@ class MessageHandler:
 
     def _serialize_query_3_4_5(self, message):
         message_filtered = filter_common.filter_fields(message, FIELDS_QUERY_3_4_5)
-        return message_protocol.internal.serialize_batch([self.client_id, message_filtered]) # Luego pasarle id
+        return message_protocol.internal.serialize_batch([root_message_id(self.client_id, self.total_count_messages), message_filtered])
 
     def serialize_queries(self, message):
         self.total_count_messages += 1

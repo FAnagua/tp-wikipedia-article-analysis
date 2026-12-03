@@ -100,22 +100,21 @@ class MessageMiddlewareQueueRabbitMQ(ConnectionManager, MessageMiddlewareQueue):
 
 class MessageMiddlewareExchangeRabbitMQ(ConnectionManager, MessageMiddlewareExchange):
     
-    def __init__(self, host, exchange_name, routing_keys):
+    def __init__(self, host, exchange_name, routing_keys, queue_name=None):
         super().__init__(host)
         self.exchange_name = exchange_name
         self.routing_keys = routing_keys
         self.channel.exchange_declare(exchange=self.exchange_name, exchange_type=EXCHANGE_DIRECT, durable=True)
         self._lock = threading.Lock()
+        if queue_name is not None:
+            self.queue_name = f"{queue_name}"
+            self.channel.queue_declare(queue=self.queue_name, durable=True)
+            for routing_key in self.routing_keys:
+                self.channel.queue_bind(exchange=self.exchange_name, queue=self.queue_name, routing_key=routing_key)
 
     def start_consuming(self, on_message_callback):
         try:
-            result = self.channel.queue_declare(queue='', exclusive=True)
-            queue_name = result.method.queue
-
-            for routing_key in self.routing_keys:
-                self.channel.queue_bind(exchange=self.exchange_name, queue=queue_name, routing_key=routing_key)
-
-            self.channel.basic_consume(queue=queue_name, on_message_callback=make_callback(on_message_callback))
+            self.channel.basic_consume(queue=self.queue_name, on_message_callback=make_callback(on_message_callback))
             self.channel.start_consuming()
         except (pika.exceptions.AMQPConnectionError, pika.exceptions.AMQPChannelError) as e:
             raise MessageMiddlewareDisconnectedError(f"Conexión perdida en el consumidor: {e}")

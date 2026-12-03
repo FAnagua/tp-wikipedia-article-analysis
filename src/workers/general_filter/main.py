@@ -39,7 +39,7 @@ class GeneralFilter:
             )
             for index in range(self.config.DOWNLOADER_AMOUNT)
         ]
-        self.progress = QueryProgress("general_filter")
+        self.progress = QueryProgress(self.config.GENERAL_FILTER_PREFIX)
         self.health = Health(ping_port=9200, host_health=self.config.SELF_KEY, name=self.config.SELF_KEY)
         self.health.start()
         
