@@ -357,6 +357,7 @@ def generate_compose(
     services["gateway"]["environment"].extend([
         f"GENERAL_FILTER_AMOUNT={general_filter_workers}",
         f"DOWNLOADER_AMOUNT={downloader_workers}",
+        f"STOPWORDS_FILTER_AMOUNT={stopword_filter_workers}",
     ])
 
     # Clientes

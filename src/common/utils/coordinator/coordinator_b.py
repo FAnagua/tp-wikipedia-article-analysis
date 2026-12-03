@@ -55,7 +55,7 @@ class CoordinatorB:
         )
 
         self.control_consumer_exchange = middleware.MessageMiddlewareExchangeRabbitMQ(
-            mom_host, name_exchange, [self_key]
+            mom_host, name_exchange, [self_key], queue_name=f"{name_exchange}_{self_key}"
         )
 
     def start_consuming(self):

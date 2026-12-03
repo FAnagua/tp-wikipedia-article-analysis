@@ -18,6 +18,7 @@ OUTPUT_QUEUE_QUERY_1_2 = os.environ["OUTPUT_QUEUE_QUERY_1_2"]
 GENERAL_FILTER_AMOUNT = int(os.environ["GENERAL_FILTER_AMOUNT"])
 DOWNLOADER_AMOUNT = int(os.environ["DOWNLOADER_AMOUNT"])
 OUTPUT_QUEUE_QUERY_3_4_5 = os.environ["OUTPUT_QUEUE_QUERY_3_4_5"]
+STOPWORDS_FILTER_AMOUNT = int(os.environ["STOPWORDS_FILTER_AMOUNT"])
 
 
 # Un thread recibe las respuestas y con un lock escribe en el socket del cliente, ver si este modelo está ok
@@ -25,7 +26,7 @@ OUTPUT_QUEUE_QUERY_3_4_5 = os.environ["OUTPUT_QUEUE_QUERY_3_4_5"]
 def handle_client_request(client_socket, message_handler_intence: message_handler.MessageHandler, write_lock, client_dict):
     output_queue_query_1_2 = [middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, f"{OUTPUT_QUEUE_QUERY_1_2}_{i}") for i in range(GENERAL_FILTER_AMOUNT)]
     counts = [0] * GENERAL_FILTER_AMOUNT
-    output_queue_query_3_4_5 = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, OUTPUT_QUEUE_QUERY_3_4_5)
+    output_queue_query_3_4_5 = [middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, f"{OUTPUT_QUEUE_QUERY_3_4_5}_{i}") for i in range(STOPWORDS_FILTER_AMOUNT)]
 
     try:
         while True:
@@ -33,12 +34,16 @@ def handle_client_request(client_socket, message_handler_intence: message_handle
 
             if command == message_protocol.external.constants.ExternalCommand.CMD_BATCH:
 
-                output_query_1_2, output_query_3_4_5 = message_handler_intence.serialize_queries(payload)
+                output_query_1_2, output_query_4, output_query_3_5 = message_handler_intence.serialize_queries(payload)
 
                 index = (message_handler_intence.total_count_messages - 1) % GENERAL_FILTER_AMOUNT
                 output_queue_query_1_2[index].send(output_query_1_2)
                 counts[index] += 1
-                output_queue_query_3_4_5.send(output_query_3_4_5)
+
+                index = (message_handler_intence.total_count_messages - 1) % STOPWORDS_FILTER_AMOUNT
+                output_queue_query_3_4_5[index].send(output_query_3_5)
+                # ver si contamos
+
 
                 with write_lock:
                     message_protocol.external.send_msg(
