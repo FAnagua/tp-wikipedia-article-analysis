@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from urllib.parse import quote, unquote
 
-from common.utils.durable_files import append_jsonl, replay_jsonl
+from common.utils.durable_files import append_jsonl, compact_closed_journal, replay_jsonl
 
 
 class Q3State:
@@ -16,11 +16,13 @@ class Q3State:
             client = unquote(path.stem)
             state = self.get(client)
             replay_jsonl(path, lambda event, value: self._apply(state, event, value))
+            if state['closed']:
+                compact_closed_journal(path)
 
     def get(self, client):
         return self.clients.setdefault(client, {
             'batches': set(), 'sources': {}, 'outputs': {},
-            'words': {'en': set(), 'fr': set()}, 'eof_sent': False,
+            'words': {'en': set(), 'fr': set()}, 'eof_sent': False, 'closed': False,
         })
 
     @staticmethod
@@ -47,11 +49,20 @@ class Q3State:
         elif event == 'sent':
             output = state['outputs'][value]
             if isinstance(output, dict):
+                # libera memoria
+                output.pop('payload', None)
                 output['sent'] = True
             else:
                 state['outputs'][value] = True
         elif event == 'eof_sent':
             state['eof_sent'] = True
+        elif event == 'closed':
+            state['closed'] = True
+            state['batches'].clear()
+            state['sources'].clear()
+            state['outputs'].clear()
+            state['words']['en'].clear()
+            state['words']['fr'].clear()
         else:
             raise ValueError(f'Unknown Query 3 journal event: {event}')
 
@@ -60,17 +71,28 @@ class Q3State:
         append_jsonl(path, event, value)
         self._apply(self.get(client), event, value)
 
+    def close_client(self, client):
+        if not self.get(client)['closed']:
+            self._record(client, 'closed', '')
+            compact_closed_journal(self.directory / (quote(client, safe='') + '.jsonl'))
+
     def record_map_batch(self, client, message_id, outputs):
+        if self.get(client)['closed']:
+            return
         if message_id not in self.get(client)['batches']:
             self._record(client, 'map_batch', [message_id, outputs])
 
     def record_reducer_batch(self, client, message_id, english, french, shared):
+        if self.get(client)['closed']:
+            return
         if message_id not in self.get(client)['batches']:
             self._record(client, 'reducer_batch',
                          [message_id, sorted(english), sorted(french), sorted(shared)])
 
     def add_source(self, client, source, count):
         state = self.get(client)
+        if state['closed']:
+            return
         old = state['sources'].get(str(source))
         if old is not None and old != count:
             raise ValueError(f'Conflicting Query 3 EOF for {client} from {source}')
@@ -95,6 +117,8 @@ class Q3State:
 
     def ready(self, client, source_count):
         state = self.get(client)
+        if state['closed']:
+            return False
         if len(state['sources']) != source_count:
             return False
         expected = sum(state['sources'].values())

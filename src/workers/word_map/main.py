@@ -2,6 +2,7 @@ import logging
 import signal
 import zlib
 from collections import defaultdict
+from contextlib import ExitStack
 
 from config import Config
 from common import message_protocol, middleware
@@ -16,21 +17,27 @@ def get_key_index(word, total):
 
 
 class WordMap:
-    def __init__(self):
+    def __init__(self, resources):
         self.config = Config()
-        self.state = Q3State('word_map', self.config.ID)
-        self.input_queue = middleware.MessageMiddlewareQueueRabbitMQ(
-            self.config.MOM_HOST, f'{self.config.INPUT_QUEUE}_{self.config.ID}'
-        )
-        self.outputs = [middleware.MessageMiddlewareQueueRabbitMQ(
-            self.config.MOM_HOST, f'{self.config.REDUCER_PREFIX}_{index}'
-        ) for index in range(self.config.REDUCER_AMOUNT)]
         self.health = Health(
             ping_port=9200,
             host_health=self.config.SELF_KEY,
             name=self.config.SELF_KEY,
         )
+        resources.callback(self.health.close)
         self.health.start()
+        self.state = Q3State('word_map', self.config.ID)
+        self.input_queue = middleware.MessageMiddlewareQueueRabbitMQ(
+            self.config.MOM_HOST, f'{self.config.INPUT_QUEUE}_{self.config.ID}'
+        )
+        resources.callback(self.input_queue.close)
+        self.outputs = []
+        for index in range(self.config.REDUCER_AMOUNT):
+            queue = middleware.MessageMiddlewareQueueRabbitMQ(
+                self.config.MOM_HOST, f'{self.config.REDUCER_PREFIX}_{index}'
+            )
+            resources.callback(queue.close)
+            self.outputs.append(queue)
 
     def _process_batch(self, msg_id, batch):
         client = separate_message_id(msg_id)[0]
@@ -63,6 +70,8 @@ class WordMap:
 
     def _finish_ready(self, client):
         state = self.state.get(client)
+        if state['closed']:
+            return
         for output_id, output in state['outputs'].items():
             if output['sent'] or output_id.endswith(':eof'):
                 continue
@@ -82,6 +91,7 @@ class WordMap:
             if not eof['sent']:
                 queue.send(message_protocol.internal.serialize_eof([client, self.config.ID, eof['payload']]))
                 self.state.mark_sent(client, eof_id)
+        self.state.close_client(client)
 
     def process_data(self, message, ack, nack):
         cmd, payload = message_protocol.internal.deserialize(message)
@@ -100,24 +110,13 @@ class WordMap:
     def handle_sigterm(self, signum, frame):
         self.input_queue.stop_consuming()
 
-    def close(self):
-        try:
-            self.input_queue.close()
-            for queue in self.outputs:
-                queue.close()
-        finally:
-            self.health.close()
 
 def main() -> int:
     configure_logging()
-
-    word_map = WordMap()
-    signal.signal(signal.SIGTERM, word_map.handle_sigterm)
-
-    try:
+    with ExitStack() as resources:
+        word_map = WordMap(resources)
+        signal.signal(signal.SIGTERM, word_map.handle_sigterm)
         word_map.start()
-    finally:
-        word_map.close()
     return 0
 
 if __name__ == "__main__":

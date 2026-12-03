@@ -34,6 +34,7 @@ services:
     - GENERAL_FILTER_AMOUNT=3
     - DOWNLOADER_AMOUNT=3
     - STOPWORDS_FILTER_AMOUNT=3
+    - AVERAGE_FILTER_AMOUNT=3
   client_0:
     build:
       context: ./src/
@@ -160,6 +161,7 @@ services:
     - PYTHONUNBUFFERED=1
     - SUM_AMOUNT=3
     - WORD_MAP_AMOUNT=3
+    - TOTAL_WORD_SUM_AMOUNT=3
     volumes:
     - stopwords_filter_0_state:/query-state
   stopwords_filter_1:
@@ -180,6 +182,7 @@ services:
     - PYTHONUNBUFFERED=1
     - SUM_AMOUNT=3
     - WORD_MAP_AMOUNT=3
+    - TOTAL_WORD_SUM_AMOUNT=3
     volumes:
     - stopwords_filter_1_state:/query-state
   stopwords_filter_2:
@@ -200,6 +203,7 @@ services:
     - PYTHONUNBUFFERED=1
     - SUM_AMOUNT=3
     - WORD_MAP_AMOUNT=3
+    - TOTAL_WORD_SUM_AMOUNT=3
     volumes:
     - stopwords_filter_2_state:/query-state
   downloader_0:
@@ -511,6 +515,10 @@ services:
     - TOTAL_WORD_SUM_AMOUNT=3
     - TOTAL_WORD_SUM_PREFIX=total_word_sum
     - PYTHONUNBUFFERED=1
+    - AVERAGE_FILTER_AMOUNT=3
+    - STOPWORDS_FILTER_AMOUNT=3
+    volumes:
+    - total_word_sum_0_state:/query-state
   total_word_sum_1:
     build:
       context: ./src/
@@ -529,6 +537,10 @@ services:
     - TOTAL_WORD_SUM_AMOUNT=3
     - TOTAL_WORD_SUM_PREFIX=total_word_sum
     - PYTHONUNBUFFERED=1
+    - AVERAGE_FILTER_AMOUNT=3
+    - STOPWORDS_FILTER_AMOUNT=3
+    volumes:
+    - total_word_sum_1_state:/query-state
   total_word_sum_2:
     build:
       context: ./src/
@@ -547,6 +559,10 @@ services:
     - TOTAL_WORD_SUM_AMOUNT=3
     - TOTAL_WORD_SUM_PREFIX=total_word_sum
     - PYTHONUNBUFFERED=1
+    - AVERAGE_FILTER_AMOUNT=3
+    - STOPWORDS_FILTER_AMOUNT=3
+    volumes:
+    - total_word_sum_2_state:/query-state
   average_join_0:
     build:
       context: ./src/
@@ -564,6 +580,9 @@ services:
     - TOTAL_WORD_SUM_AMOUNT=3
     - TOTAL_WORD_SUM_PREFIX=total_word_sum
     - PYTHONUNBUFFERED=1
+    - AVERAGE_FILTER_AMOUNT=3
+    volumes:
+    - average_join_0_state:/query-state
   average_join_1:
     build:
       context: ./src/
@@ -581,6 +600,9 @@ services:
     - TOTAL_WORD_SUM_AMOUNT=3
     - TOTAL_WORD_SUM_PREFIX=total_word_sum
     - PYTHONUNBUFFERED=1
+    - AVERAGE_FILTER_AMOUNT=3
+    volumes:
+    - average_join_1_state:/query-state
   average_join_2:
     build:
       context: ./src/
@@ -598,6 +620,9 @@ services:
     - TOTAL_WORD_SUM_AMOUNT=3
     - TOTAL_WORD_SUM_PREFIX=total_word_sum
     - PYTHONUNBUFFERED=1
+    - AVERAGE_FILTER_AMOUNT=3
+    volumes:
+    - average_join_2_state:/query-state
   average_filter_0:
     build:
       context: ./src/
@@ -615,6 +640,9 @@ services:
     - OUTPUT_QUEUE=results_queue
     - PYTHONUNBUFFERED=1
     - BATCH_SIZE=1000
+    - TOTAL_WORD_SUM_AMOUNT=3
+    volumes:
+    - average_filter_0_state:/query-state
   average_filter_1:
     build:
       context: ./src/
@@ -632,6 +660,9 @@ services:
     - OUTPUT_QUEUE=results_queue
     - PYTHONUNBUFFERED=1
     - BATCH_SIZE=1000
+    - TOTAL_WORD_SUM_AMOUNT=3
+    volumes:
+    - average_filter_1_state:/query-state
   average_filter_2:
     build:
       context: ./src/
@@ -649,10 +680,15 @@ services:
     - OUTPUT_QUEUE=results_queue
     - PYTHONUNBUFFERED=1
     - BATCH_SIZE=1000
+    - TOTAL_WORD_SUM_AMOUNT=3
+    volumes:
+    - average_filter_2_state:/query-state
   bully_node_0:
     build:
       context: ./src/
       dockerfile: watchdog/Dockerfile
+    depends_on:
+    - gateway
     container_name: bully_node_0
     environment:
     - ID=0
@@ -666,13 +702,15 @@ services:
     - PONG_PORT=9201
     - MAX_RETRIES=3
     - PYTHONUNBUFFERED=1
-    - MONITORED_SERVICES=bully_node_1,bully_node_2,general_filter_0,general_filter_1,general_filter_2,stopwords_filter_0,stopwords_filter_1,stopwords_filter_2,downloader_0,downloader_1,downloader_2,sum_0,sum_1,sum_2,aggregation_0,aggregation_1,aggregation_2,word_map_0,word_map_1,word_map_2,word_reducer_0,word_reducer_1,word_reducer_2
+    - MONITORED_SERVICES=bully_node_1,bully_node_2,general_filter_0,general_filter_1,general_filter_2,stopwords_filter_0,stopwords_filter_1,stopwords_filter_2,downloader_0,downloader_1,downloader_2,sum_0,sum_1,sum_2,aggregation_0,aggregation_1,aggregation_2,word_map_0,word_map_1,word_map_2,word_reducer_0,word_reducer_1,word_reducer_2,total_word_sum_0,total_word_sum_1,total_word_sum_2,average_join_0,average_join_1,average_join_2,average_filter_0,average_filter_1,average_filter_2
     volumes:
     - /var/run/docker.sock:/var/run/docker.sock
   bully_node_1:
     build:
       context: ./src/
       dockerfile: watchdog/Dockerfile
+    depends_on:
+    - gateway
     container_name: bully_node_1
     environment:
     - ID=1
@@ -686,13 +724,15 @@ services:
     - PONG_PORT=9201
     - MAX_RETRIES=3
     - PYTHONUNBUFFERED=1
-    - MONITORED_SERVICES=bully_node_0,bully_node_2,general_filter_0,general_filter_1,general_filter_2,stopwords_filter_0,stopwords_filter_1,stopwords_filter_2,downloader_0,downloader_1,downloader_2,sum_0,sum_1,sum_2,aggregation_0,aggregation_1,aggregation_2,word_map_0,word_map_1,word_map_2,word_reducer_0,word_reducer_1,word_reducer_2
+    - MONITORED_SERVICES=bully_node_0,bully_node_2,general_filter_0,general_filter_1,general_filter_2,stopwords_filter_0,stopwords_filter_1,stopwords_filter_2,downloader_0,downloader_1,downloader_2,sum_0,sum_1,sum_2,aggregation_0,aggregation_1,aggregation_2,word_map_0,word_map_1,word_map_2,word_reducer_0,word_reducer_1,word_reducer_2,total_word_sum_0,total_word_sum_1,total_word_sum_2,average_join_0,average_join_1,average_join_2,average_filter_0,average_filter_1,average_filter_2
     volumes:
     - /var/run/docker.sock:/var/run/docker.sock
   bully_node_2:
     build:
       context: ./src/
       dockerfile: watchdog/Dockerfile
+    depends_on:
+    - gateway
     container_name: bully_node_2
     environment:
     - ID=2
@@ -706,7 +746,7 @@ services:
     - PONG_PORT=9201
     - MAX_RETRIES=3
     - PYTHONUNBUFFERED=1
-    - MONITORED_SERVICES=bully_node_0,bully_node_1,general_filter_0,general_filter_1,general_filter_2,stopwords_filter_0,stopwords_filter_1,stopwords_filter_2,downloader_0,downloader_1,downloader_2,sum_0,sum_1,sum_2,aggregation_0,aggregation_1,aggregation_2,word_map_0,word_map_1,word_map_2,word_reducer_0,word_reducer_1,word_reducer_2
+    - MONITORED_SERVICES=bully_node_0,bully_node_1,general_filter_0,general_filter_1,general_filter_2,stopwords_filter_0,stopwords_filter_1,stopwords_filter_2,downloader_0,downloader_1,downloader_2,sum_0,sum_1,sum_2,aggregation_0,aggregation_1,aggregation_2,word_map_0,word_map_1,word_map_2,word_reducer_0,word_reducer_1,word_reducer_2,total_word_sum_0,total_word_sum_1,total_word_sum_2,average_join_0,average_join_1,average_join_2,average_filter_0,average_filter_1,average_filter_2
     volumes:
     - /var/run/docker.sock:/var/run/docker.sock
 volumes:
@@ -731,3 +771,12 @@ volumes:
   word_reducer_state_0: {}
   word_reducer_state_1: {}
   word_reducer_state_2: {}
+  total_word_sum_0_state: {}
+  total_word_sum_1_state: {}
+  total_word_sum_2_state: {}
+  average_join_0_state: {}
+  average_join_1_state: {}
+  average_join_2_state: {}
+  average_filter_0_state: {}
+  average_filter_1_state: {}
+  average_filter_2_state: {}

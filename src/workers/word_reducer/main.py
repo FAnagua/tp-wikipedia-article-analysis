@@ -1,5 +1,6 @@
 import logging
 import signal
+from contextlib import ExitStack
 
 from config import Config
 from common import middleware, message_protocol
@@ -9,21 +10,24 @@ from common.utils.q3_state import Q3State
 
 
 class WordReducer:
-    def __init__(self):
+    def __init__(self, resources):
         self.config = Config()
-        self.state = Q3State('word_reducer', self.config.ID)
-        self.input_queue = middleware.MessageMiddlewareQueueRabbitMQ(
-            self.config.MOM_HOST, f'{self.config.REDUCER_PREFIX}_{self.config.ID}'
-        )
-        self.output_queue = middleware.MessageMiddlewareQueueRabbitMQ(
-            self.config.MOM_HOST, self.config.OUTPUT_QUEUE
-        )
         self.health = Health(
             ping_port=9200,
             host_health=self.config.SELF_KEY,
             name=self.config.SELF_KEY,
         )
+        resources.callback(self.health.close)
         self.health.start()
+        self.state = Q3State('word_reducer', self.config.ID)
+        self.input_queue = middleware.MessageMiddlewareQueueRabbitMQ(
+            self.config.MOM_HOST, f'{self.config.REDUCER_PREFIX}_{self.config.ID}'
+        )
+        resources.callback(self.input_queue.close)
+        self.output_queue = middleware.MessageMiddlewareQueueRabbitMQ(
+            self.config.MOM_HOST, self.config.OUTPUT_QUEUE
+        )
+        resources.callback(self.output_queue.close)
 
     def _process_batch(self, message_id, batch):
         client = message_id.split(':', 1)[0]
@@ -58,6 +62,8 @@ class WordReducer:
 
     def _finish_ready(self, client):
         state = self.state.get(client)
+        if state['closed']:
+            return
         for word, sent in list(state['outputs'].items()):
             if not sent:
                 self.output_queue.send(message_protocol.internal.serialize_results_query_3([client, [word]]))
@@ -65,6 +71,8 @@ class WordReducer:
         if self.state.ready(client, self.config.MAP_AMOUNT) and not state.get('eof_sent'):
             self.output_queue.send(message_protocol.internal.serialize_end_q3(client, self.config.ID))
             self.state.mark_eof_sent(client)
+        if state['eof_sent']:
+            self.state.close_client(client)
 
     def process_message(self, message, ack, nack):
         cmd, payload = message_protocol.internal.deserialize(message)
@@ -83,25 +91,14 @@ class WordReducer:
     def handle_sigterm(self, signum, frame):
         self.input_queue.stop_consuming()
 
-    def close(self):
-        try:
-            self.input_queue.close()
-            self.output_queue.close()
-        finally:
-            self.health.close()
 
 def main():
     configure_logging()
-
-    word_reducer = WordReducer()
-    signal.signal(signal.SIGTERM, word_reducer.handle_sigterm)
-
-    try:
+    with ExitStack() as resources:
+        word_reducer = WordReducer(resources)
+        signal.signal(signal.SIGTERM, word_reducer.handle_sigterm)
         word_reducer.start()
-    finally:
-        word_reducer.close()
 
-    return
 
 if __name__ == "__main__":
     main()

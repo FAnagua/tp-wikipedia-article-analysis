@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import quote, unquote
 
-from common.utils.durable_files import sync_directory
+from common.utils.durable_files import compact_closed_journal, sync_directory
 
 
 @dataclass
@@ -150,6 +150,10 @@ class QueryProgress:
                             publish(current_client, state.expected if source_count is None else len(state.batches))
                             self._append(journal, state, kind, "")
                     self._append(journal, state, "closed", "")
+            if state.closed:
+                path = self.directory / (quote(current_client, safe="") + ".jsonl")
+                compact_closed_journal(path)
+                state.offset = 0
                 marker = self.pending / (quote(current_client, safe="") + ".eof")
                 if marker.exists():
                     marker.unlink()

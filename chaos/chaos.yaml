@@ -1,6 +1,15 @@
 targets:
-  - "downloader_*"
   - "general_filter_*"
-interval_seconds: 15
+  - "stopwords_filter_*"
+  - "downloader_*"
+  - "sum_*"
+  - "aggregation_*"
+  - "word_map_*"
+  - "word_reducer_*"
+  - "total_word_sum_*"
+  - "average_join_*"
+  - "average_filter_*"
+  - "bully_node_*"
+interval_seconds: 35
 max_kills_per_round: 1
 seed: null

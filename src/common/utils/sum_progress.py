@@ -3,7 +3,7 @@ from collections import Counter
 from pathlib import Path
 from urllib.parse import quote, unquote
 
-from common.utils.durable_files import append_jsonl, replay_jsonl
+from common.utils.durable_files import append_jsonl, compact_closed_journal, replay_jsonl
 
 
 class SumProgress:
@@ -18,6 +18,8 @@ class SumProgress:
         for path in self.directory.glob("*.jsonl"):
             client = unquote(path.stem)
             self.clients[client] = self._load(path)
+            if self.clients[client]["closed"]:
+                compact_closed_journal(path)
 
     @staticmethod
     def _empty():
@@ -83,4 +85,6 @@ class SumProgress:
         self._record(client, "eof_sent", "")
 
     def close_client(self, client):
-        self._record(client, "closed", "")
+        if not self.clients[client]["closed"]:
+            self._record(client, "closed", "")
+            compact_closed_journal(self.directory / (quote(client, safe="") + ".jsonl"))
