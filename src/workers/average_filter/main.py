@@ -110,7 +110,7 @@ class AverageFilter:
 
     def _listen_control_messages(self):
         self.sum_control_consumer = middleware.MessageMiddlewareExchangeRabbitMQ(
-            MOM_HOST, AVERAGE_FILTER_CONTROL_EXCHANGE, [MY_KEY]
+            MOM_HOST, AVERAGE_FILTER_CONTROL_EXCHANGE, [MY_KEY], queue_name=f"{MY_KEY}_control"
         )
 
         sum_control_publisher = middleware.MessageMiddlewareExchangeRabbitMQ(

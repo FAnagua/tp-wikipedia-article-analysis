@@ -14,7 +14,8 @@ class WordReducer:
         self.input_exchenge = middleware.MessageMiddlewareExchangeRabbitMQ(
             self.config.MOM_HOST, 
             self.config.REDUCER_PREFIX, 
-            [f"{self.config.REDUCER_PREFIX}_{self.config.ID}"]
+            [f"{self.config.REDUCER_PREFIX}_{self.config.ID}"],
+            queue_name=f"{self.config.REDUCER_PREFIX}_{self.config.ID}"
         )
         self.output_queue = middleware.MessageMiddlewareQueueRabbitMQ(
             self.config.MOM_HOST, self.config.OUTPUT_QUEUE

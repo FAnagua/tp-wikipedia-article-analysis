@@ -15,7 +15,7 @@ class AverageJoin:
 
     def __init__(self):
         self.input_exchange = middleware.MessageMiddlewareExchangeRabbitMQ(
-            MOM_HOST, AVERAGE_JOIN_PREFIX, [f"{AVERAGE_JOIN_PREFIX}_{ID}"]
+            MOM_HOST, AVERAGE_JOIN_PREFIX, [f"{AVERAGE_JOIN_PREFIX}_{ID}"], queue_name=f"{AVERAGE_JOIN_PREFIX}_{ID}"
         )
         self.output_queue = middleware.MessageMiddlewareQueueRabbitMQ(
             MOM_HOST, OUTPUT_QUEUE

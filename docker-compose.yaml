@@ -32,6 +32,7 @@ services:
     - SERVER_PORT=9090
     - GENERAL_FILTER_AMOUNT=3
     - DOWNLOADER_AMOUNT=3
+    - STOPWORDS_FILTER_AMOUNT=3
   client_0:
     build:
       context: ./src/
@@ -156,6 +157,9 @@ services:
     - OUTPUT_QUEUE_QUERY_4=queue_query_4
     - OUTPUT_QUEUE_QUERY_5=queue_query_5
     - PYTHONUNBUFFERED=1
+    - SUM_AMOUNT=3
+    volumes:
+    - stopwords_filter_0_state:/query-state
   stopwords_filter_1:
     build:
       context: ./src/
@@ -172,6 +176,9 @@ services:
     - OUTPUT_QUEUE_QUERY_4=queue_query_4
     - OUTPUT_QUEUE_QUERY_5=queue_query_5
     - PYTHONUNBUFFERED=1
+    - SUM_AMOUNT=3
+    volumes:
+    - stopwords_filter_1_state:/query-state
   stopwords_filter_2:
     build:
       context: ./src/
@@ -188,6 +195,9 @@ services:
     - OUTPUT_QUEUE_QUERY_4=queue_query_4
     - OUTPUT_QUEUE_QUERY_5=queue_query_5
     - PYTHONUNBUFFERED=1
+    - SUM_AMOUNT=3
+    volumes:
+    - stopwords_filter_2_state:/query-state
   downloader_0:
     build:
       context: ./src/
@@ -258,10 +268,13 @@ services:
     - AGGREGATION_PREFIX=aggregation
     - ID=0
     - MOM_HOST=rabbitmq
-    - INPUT_QUEUE=queue_query_4
+    - INPUT_QUEUE=queue_query_4_0
     - SUM_AMOUNT=3
     - SUM_PREFIX=sum
     - PYTHONUNBUFFERED=1
+    - STOPWORDS_FILTER_AMOUNT=3
+    volumes:
+    - sum_state_0:/query-state
   sum_1:
     build:
       context: ./src/
@@ -275,10 +288,13 @@ services:
     - AGGREGATION_PREFIX=aggregation
     - ID=1
     - MOM_HOST=rabbitmq
-    - INPUT_QUEUE=queue_query_4
+    - INPUT_QUEUE=queue_query_4_1
     - SUM_AMOUNT=3
     - SUM_PREFIX=sum
     - PYTHONUNBUFFERED=1
+    - STOPWORDS_FILTER_AMOUNT=3
+    volumes:
+    - sum_state_1:/query-state
   sum_2:
     build:
       context: ./src/
@@ -292,10 +308,13 @@ services:
     - AGGREGATION_PREFIX=aggregation
     - ID=2
     - MOM_HOST=rabbitmq
-    - INPUT_QUEUE=queue_query_4
+    - INPUT_QUEUE=queue_query_4_2
     - SUM_AMOUNT=3
     - SUM_PREFIX=sum
     - PYTHONUNBUFFERED=1
+    - STOPWORDS_FILTER_AMOUNT=3
+    volumes:
+    - sum_state_2:/query-state
   aggregation_0:
     build:
       context: ./src/
@@ -313,6 +332,8 @@ services:
     - SUM_AMOUNT=3
     - TOP_SIZE=20
     - PYTHONUNBUFFERED=1
+    volumes:
+    - aggregation_state_0:/query-state
   aggregation_1:
     build:
       context: ./src/
@@ -330,6 +351,8 @@ services:
     - SUM_AMOUNT=3
     - TOP_SIZE=20
     - PYTHONUNBUFFERED=1
+    volumes:
+    - aggregation_state_1:/query-state
   aggregation_2:
     build:
       context: ./src/
@@ -347,6 +370,8 @@ services:
     - SUM_AMOUNT=3
     - TOP_SIZE=20
     - PYTHONUNBUFFERED=1
+    volumes:
+    - aggregation_state_2:/query-state
   word_map_0:
     build:
       context: ./src/
@@ -622,7 +647,7 @@ services:
     - PONG_PORT=9201
     - MAX_RETRIES=3
     - PYTHONUNBUFFERED=1
-    - MONITORED_SERVICES=bully_node_1,bully_node_2,general_filter_0,general_filter_1,general_filter_2,downloader_0,downloader_1,downloader_2
+    - MONITORED_SERVICES=bully_node_1,bully_node_2,general_filter_0,general_filter_1,general_filter_2,stopwords_filter_0,stopwords_filter_1,stopwords_filter_2,downloader_0,downloader_1,downloader_2,sum_0,sum_1,sum_2,aggregation_0,aggregation_1,aggregation_2
     volumes:
     - /var/run/docker.sock:/var/run/docker.sock
   bully_node_1:
@@ -642,7 +667,7 @@ services:
     - PONG_PORT=9201
     - MAX_RETRIES=3
     - PYTHONUNBUFFERED=1
-    - MONITORED_SERVICES=bully_node_0,bully_node_2,general_filter_0,general_filter_1,general_filter_2,downloader_0,downloader_1,downloader_2
+    - MONITORED_SERVICES=bully_node_0,bully_node_2,general_filter_0,general_filter_1,general_filter_2,stopwords_filter_0,stopwords_filter_1,stopwords_filter_2,downloader_0,downloader_1,downloader_2,sum_0,sum_1,sum_2,aggregation_0,aggregation_1,aggregation_2
     volumes:
     - /var/run/docker.sock:/var/run/docker.sock
   bully_node_2:
@@ -662,7 +687,7 @@ services:
     - PONG_PORT=9201
     - MAX_RETRIES=3
     - PYTHONUNBUFFERED=1
-    - MONITORED_SERVICES=bully_node_0,bully_node_1,general_filter_0,general_filter_1,general_filter_2,downloader_0,downloader_1,downloader_2
+    - MONITORED_SERVICES=bully_node_0,bully_node_1,general_filter_0,general_filter_1,general_filter_2,stopwords_filter_0,stopwords_filter_1,stopwords_filter_2,downloader_0,downloader_1,downloader_2,sum_0,sum_1,sum_2,aggregation_0,aggregation_1,aggregation_2
     volumes:
     - /var/run/docker.sock:/var/run/docker.sock
 volumes:
@@ -672,3 +697,12 @@ volumes:
   downloader_state_0: {}
   downloader_state_1: {}
   downloader_state_2: {}
+  stopwords_filter_0_state: {}
+  stopwords_filter_1_state: {}
+  stopwords_filter_2_state: {}
+  sum_state_0: {}
+  sum_state_1: {}
+  sum_state_2: {}
+  aggregation_state_0: {}
+  aggregation_state_1: {}
+  aggregation_state_2: {}

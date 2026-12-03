@@ -27,6 +27,7 @@ def handle_client_request(client_socket, message_handler_intence: message_handle
     output_queue_query_1_2 = [middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, f"{OUTPUT_QUEUE_QUERY_1_2}_{i}") for i in range(GENERAL_FILTER_AMOUNT)]
     counts = [0] * GENERAL_FILTER_AMOUNT
     output_queue_query_3_4_5 = [middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, f"{OUTPUT_QUEUE_QUERY_3_4_5}_{i}") for i in range(STOPWORDS_FILTER_AMOUNT)]
+    stopwords_counts = [0] * STOPWORDS_FILTER_AMOUNT
 
     try:
         while True:
@@ -34,26 +35,25 @@ def handle_client_request(client_socket, message_handler_intence: message_handle
 
             if command == message_protocol.external.constants.ExternalCommand.CMD_BATCH:
 
-                output_query_1_2, output_query_4, output_query_3_5 = message_handler_intence.serialize_queries(payload)
+                output_query_1_2, output_query_3_4_5 = message_handler_intence.serialize_queries(payload)
 
                 index = (message_handler_intence.total_count_messages - 1) % GENERAL_FILTER_AMOUNT
                 output_queue_query_1_2[index].send(output_query_1_2)
                 counts[index] += 1
 
                 index = (message_handler_intence.total_count_messages - 1) % STOPWORDS_FILTER_AMOUNT
-                output_queue_query_3_4_5[index].send(output_query_3_5)
-                # ver si contamos
-
+                output_queue_query_3_4_5[index].send(output_query_3_4_5)
+                stopwords_counts[index] += 1
 
                 with write_lock:
                     message_protocol.external.send_msg(
                         client_socket, message_protocol.constants.ExternalCommand.CMD_ACK
                     )
             elif command == message_protocol.constants.ExternalCommand.CMD_EOF:
-                serialized_message = message_handler_intence.serialize_eof_message(payload)
                 for index, queue in enumerate(output_queue_query_1_2):
                     queue.send(message_protocol.internal.serialize_eof([message_handler_intence.client_id, counts[index]]))
-                output_queue_query_3_4_5.send(serialized_message)
+                for index, queue in enumerate(output_queue_query_3_4_5):
+                    queue.send(message_protocol.internal.serialize_eof([message_handler_intence.client_id, stopwords_counts[index]]))
                 with write_lock:
                     message_protocol.external.send_msg(
                         client_socket, message_protocol.constants.ExternalCommand.CMD_ACK
@@ -68,13 +68,14 @@ def handle_client_request(client_socket, message_handler_intence: message_handle
     finally:
         for queue in output_queue_query_1_2:
             queue.close()
-        output_queue_query_3_4_5.close()
+        for queue in output_queue_query_3_4_5:
+            queue.close()
 
 def handle_client_response(client_dict):
     input_queue = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, INPUT_QUEUE)
 
     closed = {1: {}, 2: {}}
-    forwarded_results = {1: set(), 2: set()}
+    forwarded_results = {1: set(), 2: set(), 4: set()}
 
     def _consume_result(message, ack, nack):
         pending_close = None
@@ -127,6 +128,7 @@ def handle_client_response(client_dict):
             elif command == message_protocol.constants.InternalCommand.CMD_RESULTS_QUERY_4:
                 client_id, top = payload
                 external_command = message_protocol.constants.ExternalCommand.CMD_RESULTS_QUERY_4
+                pending_result = (4, client_id)
                 args = (top,)
             elif command == message_protocol.constants.InternalCommand.CMD_END_Q4:
                 client_id, = payload

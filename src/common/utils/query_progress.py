@@ -99,6 +99,7 @@ class QueryProgress:
                 self._append(journal, state, kind, message)
 
     def expect(self, client, total):
+        """Indica que se espera un total de lotes de un cliente, y registra el marcador de espera."""
         with self._journal(client) as (journal, state):
             if state.expected is not None and state.expected != total:
                 raise ValueError(f"Conflicting EOF for client {client}")
@@ -112,6 +113,7 @@ class QueryProgress:
                 self._append(journal, state, "eof", total)
 
     def expect_source(self, client, source, count):
+        """Indica que se espera un total de lotes de un cliente desde una fuente específica, y registra el marcador de espera."""
         with self._journal(client) as (journal, state):
             if state.closed:
                 return
@@ -131,6 +133,7 @@ class QueryProgress:
                        for message in state.batches)
 
     def finish_ready(self, client, publishers, source_count=None):
+        """Finaliza los clientes cuyos lotes ya están completos: envía las publicaciones pendientes, registra el cierre y elimina su marcador de espera."""
         if client is None:
             clients = (unquote(marker.stem) for marker in self.pending.glob("*.eof"))
         else:

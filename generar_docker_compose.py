@@ -136,13 +136,14 @@ def create_worker_general_filter(worker_id, amount, downloader_amount):
         ],
     }
 
-def create_worker_stopword_filter(worker_id):
+def create_worker_stopword_filter(worker_id, sum_amount):
     return {
         "build": {
             "context": "./src/",
             "dockerfile": "workers/stopwords_filter/Dockerfile",
         },
         "container_name": f"stopwords_filter_{worker_id}",
+        "volumes": [f"stopwords_filter_state_{worker_id}:/query-state"],
         "depends_on": [
             "gateway",
         ],
@@ -153,6 +154,7 @@ def create_worker_stopword_filter(worker_id):
             "OUTPUT_QUEUE_QUERY_3=queue_query_3",
             "OUTPUT_QUEUE_QUERY_4=queue_query_4",
             "OUTPUT_QUEUE_QUERY_5=queue_query_5",
+            f"SUM_AMOUNT={sum_amount}",
             "PYTHONUNBUFFERED=1",
         ],
     }
@@ -224,13 +226,14 @@ def create_worker_word_reducer(worker_id, reducer_amount, map_amount):
         ],
     }
 
-def create_sum(sum_id, sum_amount, agg_amount):
+def create_sum(sum_id, sum_amount, agg_amount, stopwords_filter_amount):
     return {
         "build": {
             "context": "./src/",
             "dockerfile": "workers/repeated_word_sum/Dockerfile",
         },
         "container_name": f"sum_{sum_id}",
+        "volumes": [f"sum_state_{sum_id}:/query-state"],
         "depends_on": [
             "gateway",
         ],
@@ -239,8 +242,9 @@ def create_sum(sum_id, sum_amount, agg_amount):
             "AGGREGATION_PREFIX=aggregation",
             f"ID={sum_id}",
             "MOM_HOST=rabbitmq",
-            "INPUT_QUEUE=queue_query_4",
+            f"INPUT_QUEUE=queue_query_4_{sum_id}",
             f"SUM_AMOUNT={sum_amount}",
+            f"STOPWORDS_FILTER_AMOUNT={stopwords_filter_amount}",
             "SUM_PREFIX=sum",
             "PYTHONUNBUFFERED=1",
         ],
@@ -253,6 +257,7 @@ def create_agg(agg_id, sum_amount, agg_amount):
             "dockerfile": "workers/word_aggregator/Dockerfile",
         },
         "container_name": f"aggregation_{agg_id}",
+        "volumes": [f"aggregation_state_{agg_id}:/query-state"],
         "depends_on": [
             "gateway",
         ],
@@ -370,14 +375,14 @@ def generate_compose(
 
     # Stopword Filter Workers
     for worker_id in range(stopword_filter_workers):
-        services[f"stopwords_filter_{worker_id}"] = create_worker_stopword_filter(worker_id)
+        services[f"stopwords_filter_{worker_id}"] = create_worker_stopword_filter(worker_id, sum_amount)
 
     # Downloader Workers
     for worker_id in range(downloader_workers):
         services[f"downloader_{worker_id}"] = create_worker_downloader(worker_id, downloader_workers, general_filter_workers)
 
     for sum_id in range(sum_amount):
-        services[f"sum_{sum_id}"] = create_sum(sum_id, sum_amount, agg_amount)
+        services[f"sum_{sum_id}"] = create_sum(sum_id, sum_amount, agg_amount, stopword_filter_workers)
 
     for agg_id in range(agg_amount):
         services[f"aggregation_{agg_id}"] = create_agg(agg_id, sum_amount, agg_amount)
@@ -412,6 +417,9 @@ def generate_compose(
         "volumes": {
             **{f"general_filter_state_{i}": {} for i in range(general_filter_workers)},
             **{f"downloader_state_{i}": {} for i in range(downloader_workers)},
+            **{f"stopwords_filter_state_{i}": {} for i in range(stopword_filter_workers)},
+            **{f"sum_state_{i}": {} for i in range(sum_amount)},
+            **{f"aggregation_state_{i}": {} for i in range(agg_amount)},
         },
     }
 

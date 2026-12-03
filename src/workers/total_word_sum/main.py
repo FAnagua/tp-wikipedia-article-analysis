@@ -91,7 +91,7 @@ class TotalWordSum:
 
     def _listen_control_messages(self):
         self.sum_control_consumer = middleware.MessageMiddlewareExchangeRabbitMQ(
-            MOM_HOST, TOTAL_WORD_SUM_CONTROL_EXCHANGE, [MY_KEY]
+            MOM_HOST, TOTAL_WORD_SUM_CONTROL_EXCHANGE, [MY_KEY], queue_name=f"{MY_KEY}_control"
         )
 
         sum_control_publisher = middleware.MessageMiddlewareExchangeRabbitMQ(
