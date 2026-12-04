@@ -85,14 +85,22 @@ class GeneralFilter:
         filtered_batch = []
 
         for item in batch:
-            sections = item.get("sections", [])
+            sections = item.get("sections")
 
             if isinstance(sections, str):
-                sections = json.loads(sections)
+                try:
+                    sections = json.loads(sections)
+                except json.JSONDecodeError:
+                    continue
+
+            if not isinstance(sections, list):
+                continue
 
             has_biography = any(
-                section.get("type") == "section"
-                and section.get("name", "").lower() in BIOGRAPHY_SECTION_NAMES
+                isinstance(section, dict)
+                and section.get("type") == "section"
+                and isinstance(section.get("name"), str)
+                and section["name"].lower() in BIOGRAPHY_SECTION_NAMES
                 for section in sections
             )
 

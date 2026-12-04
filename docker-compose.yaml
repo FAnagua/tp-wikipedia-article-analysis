@@ -54,6 +54,29 @@ services:
     volumes:
     - ./input:/input
     - ./output:/output
+  client_1:
+    build:
+      context: ./src/
+      dockerfile: client/Dockerfile
+    container_name: client_1
+    depends_on:
+    - gateway
+    environment:
+    - INPUT_DIR=/input
+    - MAX_INPUT_FILES=${MAX_INPUT_FILES:-}
+    - OUTPUT_FILE_Q1=/output/output_q1_0.csv
+    - OUTPUT_FILE_Q2=/output/output_q2_0.csv
+    - OUTPUT_FILE_Q3=/output/output_q3_0.csv
+    - OUTPUT_FILE_Q4=/output/output_q4_0.csv
+    - OUTPUT_FILE_Q5=/output/output_q5_0.csv
+    - PATH_TO_IMAGES=/output/images/client_1
+    - PYTHONUNBUFFERED=1
+    - SERVER_HOST=gateway
+    - SERVER_PORT=9090
+    - BATCH_SIZE=1000
+    volumes:
+    - ./input:/input
+    - ./output:/output
   general_filter_0:
     build:
       context: ./src/
