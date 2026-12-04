@@ -19,7 +19,7 @@ class AverageJoin:
         self.state = Q5State("average_join", ID)
         self.input = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, f"{AVERAGE_JOIN_PREFIX}_{ID}")
         self.filters = [middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, f"{OUTPUT_QUEUE}_{i}") for i in range(AVERAGE_FILTER_AMOUNT)]
-        self.health = Health(9200, f"average_join_{ID}", f"average_join_{ID}")
+        self.health = Health(int(os.environ["PING_PORT"]), f"average_join_{ID}", f"average_join_{ID}")
 
     def advance(self, client):
         state = self.state.get(client)

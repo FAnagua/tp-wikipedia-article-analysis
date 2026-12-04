@@ -1,3 +1,4 @@
+import os
 import logging
 import requests
 import time
@@ -19,7 +20,7 @@ class Downloader:
             self.config.MOM_HOST, self.config.OUTPUT_QUEUE_RESULTS
         )
         self.progress = QueryProgress("downloader")
-        self.health = Health(ping_port=9200, host_health=self.config.SELF_KEY, name=self.config.SELF_KEY)
+        self.health = Health(ping_port=int(os.environ["PING_PORT"]), host_health=self.config.SELF_KEY, name=self.config.SELF_KEY)
         self.health.start()
 
     def _download(self, url):

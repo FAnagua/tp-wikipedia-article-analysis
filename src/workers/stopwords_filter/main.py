@@ -48,7 +48,7 @@ class StopWordsFilter:
         ) for index in range(TOTAL_WORD_SUM_AMOUNT)]
         self.progress = QueryProgress("stopwords_filter")
         self.health = Health(
-            ping_port=9200,
+            ping_port=int(os.environ["PING_PORT"]),
             host_health=f"stopwords_filter_{WORKER_ID}",
             name=f"stopwords_filter_{WORKER_ID}",
         )

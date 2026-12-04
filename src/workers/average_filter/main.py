@@ -19,7 +19,7 @@ class AverageFilter:
         self.state = Q5State("average_filter", ID)
         self.input = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, f"{INPUT_QUEUE}_{ID}")
         self.output = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, OUTPUT_QUEUE)
-        self.health = Health(9200, f"average_filter_{ID}", f"average_filter_{ID}")
+        self.health = Health(int(os.environ["PING_PORT"]), f"average_filter_{ID}", f"average_filter_{ID}")
 
     def advance(self, client):
         state = self.state.get(client)

@@ -25,7 +25,7 @@ class WordsAggregator:
         )
         self.output_queue = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, OUTPUT_QUEUE)
         self.progress = SumProgress(ID, SUM_AMOUNT, stage="aggregation")
-        self.health = Health(ping_port=9200, host_health=f"aggregation_{ID}", name=f"aggregation_{ID}")
+        self.health = Health(ping_port=int(os.environ["PING_PORT"]), host_health=f"aggregation_{ID}", name=f"aggregation_{ID}")
         self.health.start()
 
         signal.signal(signal.SIGTERM, self._signal_handler)

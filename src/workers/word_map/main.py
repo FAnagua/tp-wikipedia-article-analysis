@@ -1,3 +1,4 @@
+import os
 import logging
 import signal
 import zlib
@@ -20,7 +21,7 @@ class WordMap:
     def __init__(self, resources):
         self.config = Config()
         self.health = Health(
-            ping_port=9200,
+            ping_port=int(os.environ["PING_PORT"]),
             host_health=self.config.SELF_KEY,
             name=self.config.SELF_KEY,
         )

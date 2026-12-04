@@ -30,7 +30,7 @@ class WordsSum:
             )
             for index in range(AGGREGATION_AMOUNT)
         ]
-        self.health = Health(ping_port=9200, host_health=f"sum_{ID}", name=f"sum_{ID}")
+        self.health = Health(ping_port=int(os.environ["PING_PORT"]), host_health=f"sum_{ID}", name=f"sum_{ID}")
         self.health.start()
 
     def _process_data(self, msg_id, batch):

@@ -99,6 +99,7 @@ services:
     - OUTPUT_QUEUE_DOWNLOADER=input_queue_downloader
     - GENERAL_FILTER_AMOUNT=3
     - GENERAL_FILTER_PREFIX=general_filter
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     - DOWNLOADER_AMOUNT=3
     volumes:
@@ -119,6 +120,7 @@ services:
     - OUTPUT_QUEUE_DOWNLOADER=input_queue_downloader
     - GENERAL_FILTER_AMOUNT=3
     - GENERAL_FILTER_PREFIX=general_filter
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     - DOWNLOADER_AMOUNT=3
     volumes:
@@ -139,6 +141,7 @@ services:
     - OUTPUT_QUEUE_DOWNLOADER=input_queue_downloader
     - GENERAL_FILTER_AMOUNT=3
     - GENERAL_FILTER_PREFIX=general_filter
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     - DOWNLOADER_AMOUNT=3
     volumes:
@@ -158,6 +161,7 @@ services:
     - OUTPUT_QUEUE_QUERY_3=queue_query_3
     - OUTPUT_QUEUE_QUERY_4=queue_query_4
     - OUTPUT_QUEUE_QUERY_5=queue_query_5
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     - SUM_AMOUNT=3
     - WORD_MAP_AMOUNT=3
@@ -179,6 +183,7 @@ services:
     - OUTPUT_QUEUE_QUERY_3=queue_query_3
     - OUTPUT_QUEUE_QUERY_4=queue_query_4
     - OUTPUT_QUEUE_QUERY_5=queue_query_5
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     - SUM_AMOUNT=3
     - WORD_MAP_AMOUNT=3
@@ -200,6 +205,7 @@ services:
     - OUTPUT_QUEUE_QUERY_3=queue_query_3
     - OUTPUT_QUEUE_QUERY_4=queue_query_4
     - OUTPUT_QUEUE_QUERY_5=queue_query_5
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     - SUM_AMOUNT=3
     - WORD_MAP_AMOUNT=3
@@ -221,6 +227,7 @@ services:
     - OUTPUT_QUEUE_RESULTS=results_queue
     - DOWNLOADER_AMOUNT=3
     - DOWNLOADER_PREFIX=downloader
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     - GENERAL_FILTER_AMOUNT=3
     volumes:
@@ -240,6 +247,7 @@ services:
     - OUTPUT_QUEUE_RESULTS=results_queue
     - DOWNLOADER_AMOUNT=3
     - DOWNLOADER_PREFIX=downloader
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     - GENERAL_FILTER_AMOUNT=3
     volumes:
@@ -259,6 +267,7 @@ services:
     - OUTPUT_QUEUE_RESULTS=results_queue
     - DOWNLOADER_AMOUNT=3
     - DOWNLOADER_PREFIX=downloader
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     - GENERAL_FILTER_AMOUNT=3
     volumes:
@@ -279,6 +288,7 @@ services:
     - INPUT_QUEUE=queue_query_4_0
     - SUM_AMOUNT=3
     - SUM_PREFIX=sum
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     - STOPWORDS_FILTER_AMOUNT=3
     volumes:
@@ -299,6 +309,7 @@ services:
     - INPUT_QUEUE=queue_query_4_1
     - SUM_AMOUNT=3
     - SUM_PREFIX=sum
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     - STOPWORDS_FILTER_AMOUNT=3
     volumes:
@@ -319,6 +330,7 @@ services:
     - INPUT_QUEUE=queue_query_4_2
     - SUM_AMOUNT=3
     - SUM_PREFIX=sum
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     - STOPWORDS_FILTER_AMOUNT=3
     volumes:
@@ -339,6 +351,7 @@ services:
     - OUTPUT_QUEUE=results_queue
     - SUM_AMOUNT=3
     - TOP_SIZE=20
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     volumes:
     - aggregation_state_0:/query-state
@@ -358,6 +371,7 @@ services:
     - OUTPUT_QUEUE=results_queue
     - SUM_AMOUNT=3
     - TOP_SIZE=20
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     volumes:
     - aggregation_state_1:/query-state
@@ -377,6 +391,7 @@ services:
     - OUTPUT_QUEUE=results_queue
     - SUM_AMOUNT=3
     - TOP_SIZE=20
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     volumes:
     - aggregation_state_2:/query-state
@@ -400,6 +415,7 @@ services:
     - BATCH_SIZE=1000
     - REDUCER_PREFIX=word_reducer
     - REDUCER_AMOUNT=3
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
   word_map_1:
     build:
@@ -421,6 +437,7 @@ services:
     - BATCH_SIZE=1000
     - REDUCER_PREFIX=word_reducer
     - REDUCER_AMOUNT=3
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
   word_map_2:
     build:
@@ -442,6 +459,7 @@ services:
     - BATCH_SIZE=1000
     - REDUCER_PREFIX=word_reducer
     - REDUCER_AMOUNT=3
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
   word_reducer_0:
     build:
@@ -460,6 +478,7 @@ services:
     - REDUCER_PREFIX=word_reducer
     - REDUCER_AMOUNT=3
     - MAP_AMOUNT=3
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
   word_reducer_1:
     build:
@@ -478,6 +497,7 @@ services:
     - REDUCER_PREFIX=word_reducer
     - REDUCER_AMOUNT=3
     - MAP_AMOUNT=3
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
   word_reducer_2:
     build:
@@ -496,6 +516,7 @@ services:
     - REDUCER_PREFIX=word_reducer
     - REDUCER_AMOUNT=3
     - MAP_AMOUNT=3
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
   total_word_sum_0:
     build:
@@ -514,6 +535,7 @@ services:
     - OUTPUT_QUEUE_2021=input_queue_average_filter
     - TOTAL_WORD_SUM_AMOUNT=3
     - TOTAL_WORD_SUM_PREFIX=total_word_sum
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     - AVERAGE_FILTER_AMOUNT=3
     - STOPWORDS_FILTER_AMOUNT=3
@@ -536,6 +558,7 @@ services:
     - OUTPUT_QUEUE_2021=input_queue_average_filter
     - TOTAL_WORD_SUM_AMOUNT=3
     - TOTAL_WORD_SUM_PREFIX=total_word_sum
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     - AVERAGE_FILTER_AMOUNT=3
     - STOPWORDS_FILTER_AMOUNT=3
@@ -558,6 +581,7 @@ services:
     - OUTPUT_QUEUE_2021=input_queue_average_filter
     - TOTAL_WORD_SUM_AMOUNT=3
     - TOTAL_WORD_SUM_PREFIX=total_word_sum
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     - AVERAGE_FILTER_AMOUNT=3
     - STOPWORDS_FILTER_AMOUNT=3
@@ -579,6 +603,7 @@ services:
     - OUTPUT_QUEUE=input_queue_average_filter
     - TOTAL_WORD_SUM_AMOUNT=3
     - TOTAL_WORD_SUM_PREFIX=total_word_sum
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     - AVERAGE_FILTER_AMOUNT=3
     volumes:
@@ -599,6 +624,7 @@ services:
     - OUTPUT_QUEUE=input_queue_average_filter
     - TOTAL_WORD_SUM_AMOUNT=3
     - TOTAL_WORD_SUM_PREFIX=total_word_sum
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     - AVERAGE_FILTER_AMOUNT=3
     volumes:
@@ -619,6 +645,7 @@ services:
     - OUTPUT_QUEUE=input_queue_average_filter
     - TOTAL_WORD_SUM_AMOUNT=3
     - TOTAL_WORD_SUM_PREFIX=total_word_sum
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     - AVERAGE_FILTER_AMOUNT=3
     volumes:
@@ -638,6 +665,7 @@ services:
     - MOM_HOST=rabbitmq
     - INPUT_QUEUE=input_queue_average_filter
     - OUTPUT_QUEUE=results_queue
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     - BATCH_SIZE=1000
     - TOTAL_WORD_SUM_AMOUNT=3
@@ -658,6 +686,7 @@ services:
     - MOM_HOST=rabbitmq
     - INPUT_QUEUE=input_queue_average_filter
     - OUTPUT_QUEUE=results_queue
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     - BATCH_SIZE=1000
     - TOTAL_WORD_SUM_AMOUNT=3
@@ -678,6 +707,7 @@ services:
     - MOM_HOST=rabbitmq
     - INPUT_QUEUE=input_queue_average_filter
     - OUTPUT_QUEUE=results_queue
+    - PING_PORT=9200
     - PYTHONUNBUFFERED=1
     - BATCH_SIZE=1000
     - TOTAL_WORD_SUM_AMOUNT=3

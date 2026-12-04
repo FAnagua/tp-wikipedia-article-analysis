@@ -8,6 +8,7 @@ BATCH_SIZE = 1000
 DEFAULT_WATCHDOGS = 3
 WATCHDOG_PREFIX = "bully_node"
 LOG_LEVEL_ENV = "LOG_LEVEL=${LOG_LEVEL:-INFO}"
+PING_PORT_ENV = "PING_PORT=9200"
 
 
 def create_watchdogs(amount, workers):
@@ -134,6 +135,7 @@ def create_worker_general_filter(worker_id, amount, downloader_amount):
             f"GENERAL_FILTER_AMOUNT={amount}",
             f"DOWNLOADER_AMOUNT={downloader_amount}",
             "GENERAL_FILTER_PREFIX=general_filter",
+            PING_PORT_ENV,
             "PYTHONUNBUFFERED=1",
         ],
     }
@@ -159,6 +161,7 @@ def create_worker_stopword_filter(worker_id, sum_amount, word_map_amount, total_
             f"SUM_AMOUNT={sum_amount}",
             f"TOTAL_WORD_SUM_AMOUNT={total_word_sum_amount}",
             f"WORD_MAP_AMOUNT={word_map_amount}",
+            PING_PORT_ENV,
             "PYTHONUNBUFFERED=1",
         ],
     }
@@ -182,6 +185,7 @@ def create_worker_downloader(worker_id, amount, general_filter_amount):
             f"DOWNLOADER_AMOUNT={amount}",
             f"GENERAL_FILTER_AMOUNT={general_filter_amount}",
             "DOWNLOADER_PREFIX=downloader",
+            PING_PORT_ENV,
             "PYTHONUNBUFFERED=1",
         ],
     }
@@ -207,6 +211,7 @@ def create_worker_word_map(worker_id, word_map_amount, reducer_amount, stopword_
             f"BATCH_SIZE={BATCH_SIZE}",
             "REDUCER_PREFIX=word_reducer",
             f"REDUCER_AMOUNT={reducer_amount}",
+            PING_PORT_ENV,
             "PYTHONUNBUFFERED=1",
         ],
     }
@@ -229,6 +234,7 @@ def create_worker_word_reducer(worker_id, reducer_amount, map_amount):
             "REDUCER_PREFIX=word_reducer",
             f"REDUCER_AMOUNT={reducer_amount}",
             f"MAP_AMOUNT={map_amount}",
+            PING_PORT_ENV,
             "PYTHONUNBUFFERED=1",
         ],
     }
@@ -253,6 +259,7 @@ def create_sum(sum_id, sum_amount, agg_amount, stopwords_filter_amount):
             f"SUM_AMOUNT={sum_amount}",
             f"STOPWORDS_FILTER_AMOUNT={stopwords_filter_amount}",
             "SUM_PREFIX=sum",
+            PING_PORT_ENV,
             "PYTHONUNBUFFERED=1",
         ],
     }
@@ -276,6 +283,7 @@ def create_agg(agg_id, sum_amount, agg_amount):
             "OUTPUT_QUEUE=results_queue",
             f"SUM_AMOUNT={sum_amount}",
             "TOP_SIZE=20",
+            PING_PORT_ENV,
             "PYTHONUNBUFFERED=1",
         ],
     }
@@ -302,6 +310,7 @@ def create_total_word_sum(total_word_sum_id, average_join_amount, total_word_sum
             "OUTPUT_QUEUE_2021=input_queue_average_filter",
             f"TOTAL_WORD_SUM_AMOUNT={total_word_sum_amount}",
             "TOTAL_WORD_SUM_PREFIX=total_word_sum",
+            PING_PORT_ENV,
             "PYTHONUNBUFFERED=1",
         ],
     }
@@ -326,6 +335,7 @@ def create_average_join(average_join_id, average_join_amount, total_word_sum_amo
             "OUTPUT_QUEUE=input_queue_average_filter",
             f"TOTAL_WORD_SUM_AMOUNT={total_word_sum_amount}",
             "TOTAL_WORD_SUM_PREFIX=total_word_sum",
+            PING_PORT_ENV,
             "PYTHONUNBUFFERED=1",
         ],
     }
@@ -349,6 +359,7 @@ def create_average_filter(average_filter_id, average_filter_amount, total_word_s
             "MOM_HOST=rabbitmq",
             "INPUT_QUEUE=input_queue_average_filter",
             "OUTPUT_QUEUE=results_queue",
+            PING_PORT_ENV,
             "PYTHONUNBUFFERED=1",
             f"BATCH_SIZE={BATCH_SIZE}",
         ],

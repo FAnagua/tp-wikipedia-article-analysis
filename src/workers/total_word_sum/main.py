@@ -25,7 +25,7 @@ class TotalWordSum:
         self.input = middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, f"{INPUT_QUEUE}_{ID}")
         self.joins = [middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, f"{AVERAGE_JOIN_PREFIX}_{i}") for i in range(AVERAGE_JOIN_AMOUNT)]
         self.filters = [middleware.MessageMiddlewareQueueRabbitMQ(MOM_HOST, f"{OUTPUT_QUEUE_2021}_{i}") for i in range(AVERAGE_FILTER_AMOUNT)]
-        self.health = Health(9200, f"total_word_sum_{ID}", f"total_word_sum_{ID}")
+        self.health = Health(int(os.environ["PING_PORT"]), f"total_word_sum_{ID}", f"total_word_sum_{ID}")
 
     def advance(self, client):
         state = self.state.get(client)
