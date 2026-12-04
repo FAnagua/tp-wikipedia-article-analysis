@@ -1,6 +1,8 @@
 import os
 
 class Config:
+    BATCH_SIZE = 1000
+
     def __init__(self):
         self.ID = int(os.environ["ID"])
         self.MOM_HOST = os.environ["MOM_HOST"]
@@ -10,4 +12,3 @@ class Config:
         self.MAP_AMOUNT = int(os.environ["MAP_AMOUNT"])
         self.SELF_KEY = f"{self.REDUCER_PREFIX}_{self.ID}"
         self.ALL_KEYS = [f"{self.REDUCER_PREFIX}_{i}" for i in range(self.REDUCER_AMOUNT)]
-        #self.BATCH_SIZE = int(os.environ["BATCH_SIZE"])

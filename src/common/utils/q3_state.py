@@ -54,6 +54,9 @@ class Q3State:
                 output['sent'] = True
             else:
                 state['outputs'][value] = True
+        elif event == 'sent_batch':
+            for word in value:
+                state['outputs'][word] = True
         elif event == 'eof_sent':
             state['eof_sent'] = True
         elif event == 'closed':
@@ -110,6 +113,10 @@ class Q3State:
         sent = output['sent'] if isinstance(output, dict) else output
         if not sent:
             self._record(client, 'sent', output_id)
+
+    def mark_batch_sent(self, client, words):
+        if words:
+            self._record(client, 'sent_batch', words)
 
     def mark_eof_sent(self, client):
         if not self.get(client)['eof_sent']:

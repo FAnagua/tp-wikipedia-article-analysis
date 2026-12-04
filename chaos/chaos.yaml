@@ -10,6 +10,6 @@ targets:
   - "average_join_*"
   - "average_filter_*"
   - "bully_node_*"
-interval_seconds: 35
+interval_seconds: 7
 max_kills_per_round: 1
 seed: null

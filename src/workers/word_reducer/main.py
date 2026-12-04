@@ -64,11 +64,15 @@ class WordReducer:
         state = self.state.get(client)
         if state['closed']:
             return
-        for word, sent in list(state['outputs'].items()):
-            if not sent:
-                self.output_queue.send(message_protocol.internal.serialize_results_query_3([client, [word]]))
-                self.state.mark_sent(client, word)
-        if self.state.ready(client, self.config.MAP_AMOUNT) and not state.get('eof_sent'):
+        ready = self.state.ready(client, self.config.MAP_AMOUNT)
+        pending = [word for word, sent in state['outputs'].items() if not sent]
+        for start in range(0, len(pending), self.config.BATCH_SIZE):
+            words = pending[start:start + self.config.BATCH_SIZE]
+            if len(words) < self.config.BATCH_SIZE and not ready:
+                break
+            self.output_queue.send(message_protocol.internal.serialize_results_query_3([client, words]))
+            self.state.mark_batch_sent(client, words)
+        if ready and not state.get('eof_sent'):
             self.output_queue.send(message_protocol.internal.serialize_end_q3(client, self.config.ID))
             self.state.mark_eof_sent(client)
         if state['eof_sent']:
